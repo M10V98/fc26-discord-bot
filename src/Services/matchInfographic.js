@@ -59,7 +59,7 @@ const TEMPLATE_PATH = path.join(
 );
 
 const WIDTH = 1920;
-const HEIGHT = 1080;
+const HEIGHT = 2300;
 const BADGE_SIZE = 128;
 
 let fontCss;
@@ -612,7 +612,7 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
     const lines = [
         `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(2,8,18,.34)"/>`,
         `<rect x="0" y="0" width="${WIDTH}" height="8" fill="#29c9ff"/>`,
-        `<rect x="55" y="160" width="1810" height="850" rx="14" fill="rgba(3,11,23,.82)" stroke="rgba(41,201,255,.72)" stroke-width="2"/>`,
+        `<rect x="55" y="160" width="1810" height="2085" rx="14" fill="rgba(3,11,23,.82)" stroke="rgba(41,201,255,.72)" stroke-width="2"/>`,
         `<rect x="55" y="160" width="1810" height="6" fill="#29c9ff"/>`,
         text(960, 57, `${truncate(clubName, 22).toUpperCase()}  ·  LAST ${validMatches.length} MATCHES`, { size: 31, weight: 950, anchor: "middle", fill: "#d8e8fa" }),
         text(960, 112, `ALL COMPETITIONS   ·   ${wins}W  ${draws}D  ${losses}L   ·   ${goalsFor} FOR / ${goalsAgainst} AGAINST`, { size: 23, weight: 800, anchor: "middle", fill: "#b9c9de" })
@@ -627,7 +627,7 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
     if (ownBadge) badgeInputs.push(ownBadge);
     else lines.push(`<circle cx="128" cy="74" r="48" fill="rgba(3,12,25,.72)" stroke="#29c9ff" stroke-width="3"/>`, text(128, 83, getInitials(clubName), { size: 28, weight: 950, anchor: "middle", fill: "#29c9ff" }));
 
-    const rowHeight = 164;
+    const rowHeight = 410;
     for (const [index, match] of validMatches.entries()) {
         const y = 176 + index * rowHeight;
         const our = match.clubs[clubId];
@@ -646,33 +646,33 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
         const opponentPlayers = match.players?.[String(opponentId)] || {};
         const yTop = y + 8;
         lines.push(
-            `<rect x="75" y="${yTop}" width="1770" height="150" rx="9" fill="${index % 2 ? "rgba(14,27,45,.72)" : "rgba(4,13,26,.78)"}" stroke="rgba(78,110,145,.46)" stroke-width="1.5"/>`,
-            `<rect x="75" y="${yTop}" width="6" height="150" rx="3" fill="${resultColor}"/>`,
-            text(102, yTop + 30, `${String(index + 1).padStart(2, "0")}  ·  ${readMatchType(match, clubId).toUpperCase()}  ·  ${formatDate(match.timestamp).toUpperCase()}`, { size: 16, weight: 850, fill: "#aebfd4" }),
-            rowText(190, yTop + 69, ourName, 22, { size: 27, weight: 900, anchor: "start" }),
-            text(850, yTop + 78, String(ourGoals), { size: 50, weight: 950, anchor: "middle", fill: resultColor }),
-            text(960, yTop + 76, "–", { size: 42, weight: 800, anchor: "middle", fill: "#29c9ff" }),
-            text(1070, yTop + 78, String(opponentGoals), { size: 50, weight: 950, anchor: "middle", fill: "#f4f7fc" }),
-            rowText(1170, yTop + 69, opponentName, 22, { size: 27, weight: 900, anchor: "start" }),
-            `<line x1="102" y1="${yTop + 91}" x2="1815" y2="${yTop + 91}" stroke="rgba(57,91,127,.48)" stroke-width="1"/>`,
-            `<line x1="960" y1="${yTop + 101}" x2="960" y2="${yTop + 143}" stroke="rgba(57,91,127,.56)" stroke-width="1"/>`,
-            text(102, yTop + 115, `CLUB MVP  ·  ${mvp?.player.playername || "Not recorded"}${mvp ? `  ·  ${toNumber(mvp.player.rating).toFixed(1)} RTG` : ""}`, { size: 15, weight: 900, fill: "#ffcf52" }),
-            rowText(102, yTop + 140, `GOALS  ${summarizeContributors(players, "goals")}`, 43, { size: 14, weight: 800, fill: "#f2f5fa" }),
-            rowText(540, yTop + 140, `ASSISTS  ${summarizeContributors(players, "assists")}`, 49, { size: 14, weight: 800, fill: "#d8e8fa" }),
-            text(1000, yTop + 115, "OPPOSITION", { size: 15, weight: 900, fill: "#b9c9de" }),
-            rowText(1000, yTop + 140, `GOALS  ${summarizeContributors(opponentPlayers, "goals")}`, 42, { size: 14, weight: 800, fill: "#f2f5fa" }),
-            rowText(1400, yTop + 140, `ASSISTS  ${summarizeContributors(opponentPlayers, "assists")}`, 46, { size: 14, weight: 800, fill: "#d8e8fa" })
+            `<rect x="75" y="${yTop}" width="1770" height="390" rx="9" fill="${index % 2 ? "rgba(14,27,45,.72)" : "rgba(4,13,26,.78)"}" stroke="rgba(78,110,145,.46)" stroke-width="1.5"/>`,
+            `<rect x="75" y="${yTop}" width="8" height="390" rx="3" fill="${resultColor}"/>`,
+            text(110, yTop + 48, `${String(index + 1).padStart(2, "0")}  ·  ${readMatchType(match, clubId).toUpperCase()}  ·  ${formatDate(match.timestamp).toUpperCase()}`, { size: 24, weight: 850, fill: "#aebfd4" }),
+            rowText(200, yTop + 148, ourName, 24, { size: 42, weight: 900, anchor: "start" }),
+            text(850, yTop + 160, String(ourGoals), { size: 84, weight: 950, anchor: "middle", fill: resultColor }),
+            text(960, yTop + 154, "–", { size: 72, weight: 800, anchor: "middle", fill: "#29c9ff" }),
+            text(1070, yTop + 160, String(opponentGoals), { size: 84, weight: 950, anchor: "middle", fill: "#f4f7fc" }),
+            rowText(1170, yTop + 148, opponentName, 24, { size: 42, weight: 900, anchor: "start" }),
+            `<line x1="102" y1="${yTop + 205}" x2="1815" y2="${yTop + 205}" stroke="rgba(57,91,127,.48)" stroke-width="1"/>`,
+            `<line x1="960" y1="${yTop + 220}" x2="960" y2="${yTop + 372}" stroke="rgba(57,91,127,.56)" stroke-width="1"/>`,
+            text(110, yTop + 265, `CLUB MVP  ·  ${mvp?.player.playername || "Not recorded"}${mvp ? `  ·  ${toNumber(mvp.player.rating).toFixed(1)} RTG` : ""}`, { size: 25, weight: 900, fill: "#ffcf52" }),
+            rowText(110, yTop + 325, `GOALS  ${summarizeContributors(players, "goals")}`, 36, { size: 24, weight: 800, fill: "#f2f5fa" }),
+            rowText(540, yTop + 325, `ASSISTS  ${summarizeContributors(players, "assists")}`, 32, { size: 24, weight: 800, fill: "#d8e8fa" }),
+            text(1000, yTop + 265, "OPPOSITION", { size: 25, weight: 900, fill: "#b9c9de" }),
+            rowText(1000, yTop + 325, `GOALS  ${summarizeContributors(opponentPlayers, "goals")}`, 28, { size: 24, weight: 800, fill: "#f2f5fa" }),
+            rowText(1420, yTop + 325, `ASSISTS  ${summarizeContributors(opponentPlayers, "assists")}`, 32, { size: 24, weight: 800, fill: "#d8e8fa" })
         );
 
         const badgeId = opponent.details?.customKit?.crestAssetId;
         const badgeUrl = badgeId || (opponentId ? await getCrestUrl(opponentId).catch(() => null) : null);
-        const badge = await fetchBadgeInput(badgeUrl, 1768, yTop + 41, 68);
+        const badge = await fetchBadgeInput(badgeUrl, 1760, yTop + 112, 84);
         if (badge) badgeInputs.push(badge);
-        else lines.push(`<circle cx="1802" cy="${yTop + 75}" r="32" fill="rgba(3,12,25,.72)" stroke="#7e93af" stroke-width="2"/>`, text(1802, yTop + 82, getInitials(opponentName), { size: 18, weight: 900, anchor: "middle", fill: "#b9c9de" }));
+        else lines.push(`<circle cx="1802" cy="${yTop + 154}" r="40" fill="rgba(3,12,25,.72)" stroke="#7e93af" stroke-width="2"/>`, text(1802, yTop + 162, getInitials(opponentName), { size: 23, weight: 900, anchor: "middle", fill: "#b9c9de" }));
     }
 
     const brand = String(process.env.BOT_BRAND || "FC VALENZA").toUpperCase();
-    lines.push(text(960, 1060, `${brand}  ·  RECENT FORM`, { size: 23, weight: 900, anchor: "middle", fill: "#d5e0f1" }));
+    lines.push(text(960, 2280, `${brand}  ·  RECENT FORM`, { size: 23, weight: 900, anchor: "middle", fill: "#d5e0f1" }));
     const svg = Buffer.from(`<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg"><style>${getFontCss()}</style>${lines.join("")}</svg>`);
     return sharp(TEMPLATE_PATH)
         .resize(WIDTH, HEIGHT, { fit: "cover" })

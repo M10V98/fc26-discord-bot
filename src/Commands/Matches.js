@@ -1,8 +1,7 @@
-const { SlashCommandBuilder, EmbedBuilder, AttachmentBuilder } = require("discord.js");
+const { SlashCommandBuilder, AttachmentBuilder } = require("discord.js");
 const eaApi = require("../Services/eaApi");
 const db = require("../Utils/db");
 const { generateRecentMatchesInfographic } = require("../Services/matchInfographic");
-const { FOOTER } = require("../Utils/embedStyle");
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -30,15 +29,8 @@ module.exports = {
             const graphic = await generateRecentMatchesInfographic(matches, clubId, clubName);
             if (!graphic) return interaction.editReply("I couldn't build the recent-match graphic because the match data was incomplete.");
 
-            const embed = new EmbedBuilder()
-                .setColor(0x29c9ff)
-                .setTitle(`${clubName} · Last ${Math.min(matches.length, 5)} Matches`)
-                .setDescription("All match types · Each result includes its MVP, goal scorers, and assisters.")
-                .setImage("attachment://recent-matches.png")
-                .setFooter(FOOTER);
-
             return interaction.editReply({
-                embeds: [embed],
+                content: `**${clubName} · Last ${Math.min(matches.length, 5)} matches** · All competitions · MVPs, goals and assists`,
                 files: [new AttachmentBuilder(graphic, { name: "recent-matches.png" })]
             });
         } catch (error) {

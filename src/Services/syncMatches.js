@@ -52,11 +52,7 @@ const SYNC_FETCH_COUNT =
         5,
         Number(process.env.AUTOMODE_FETCH_COUNT || 10)
     );
-const INACTIVITY_LIMIT_MS =
-    Math.max(
-        45 * 60 * 1000,
-        Number(process.env.AUTOMODE_INACTIVITY_LIMIT_MS || 90 * 60 * 1000)
-    );
+const INACTIVITY_LIMIT_MS = 60 * 60 * 1000;
 const DIAGNOSTIC_INTERVAL_MS =
     10 * 60 * 1000;
 const SESSION_END_QUIET_MS = Math.max(5 * 60 * 1000, Number(process.env.AUTOMODE_SESSION_END_MS || 15 * 60 * 1000));
@@ -360,14 +356,12 @@ async function syncGuild(guildId, channel, options = {}) {
         const lastActivityAt =
             Number(row.last_activity_at || row.started_at || now);
 
-        if (
-            !options.forcePostLatest &&
-            now - lastActivityAt >= INACTIVITY_LIMIT_MS
-        ) {
+        if (!options.forcePostLatest &&
+            now - lastActivityAt >= INACTIVITY_LIMIT_MS) {
             await stopAutoMode(guildId, {
                 channel,
                 reason:
-                    "Stopped automatically after 90 minutes with no new match from EA."
+                    "Stopped automatically after 1 hour with no new match from EA."
             });
             return {
                 status: "stopped_inactive"
