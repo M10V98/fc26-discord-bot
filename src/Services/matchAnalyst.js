@@ -10,31 +10,38 @@ function summarizeMatch(match, clubId) {
     if (!our || !opponent) return null;
     const players = Object.entries(match.players?.[ourId] || {}).map(([id, raw]) => {
         const p = enrichPlayerStats(raw);
-        return { id, name: p.playername || id, position: p.pos, rating: n(p.rating), goals: n(p.goals), assists: n(p.assists), shots: n(p.shots), passesMade: n(p.passesmade), passAttempts: n(p.passattempts), tackles: n(p.tacklesmade), tackleAttempts: n(p.tackleattempts), interceptions: n(p.interceptions), dribbles: n(p.dribbles), saves: saves(p), motm: p.mom === "1" };
+        return { id, name: p.playername || id, position: p.pos, rating: n(p.rating), goals: n(p.goals), assists: n(p.assists), shots: n(p.shots), passesMade: n(p.passesmade), passAttempts: n(p.passattempts), tackles: n(p.tacklesmade), tackleAttempts: n(p.tackleattempts), interceptions: n(p.interceptions), dribbles: n(p.dribbles), possessionWon: n(p.possessionwon || p.possessionswon || p.posswon), saves: saves(p), motm: p.mom === "1" };
     });
     return { date: new Date(n(match.timestamp) * 1000).toISOString(), matchType: match.matchType || "League", score: `${n(our.goals)}-${n(opponent.goals)}`, opponent: opponent.details?.name || "Opponent", players };
 }
 
 function aggregate(matches) {
-    const stats = { matches: matches.length, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, shots: 0, opponentShots: 0, passesMade: 0, passAttempts: 0, tackles: 0, tackleAttempts: 0, players: new Map(), opponents: new Map() };
+    const stats = { matches: matches.length, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0, shots: 0, passesMade: 0, passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0, possessionWon: 0, saves: 0, results: [], players: new Map(), opponents: new Map() };
     for (const match of matches) {
         const [forGoals, againstGoals] = match.score.split("-").map(Number);
         stats.goalsFor += forGoals; stats.goalsAgainst += againstGoals;
         if (forGoals > againstGoals) stats.wins++; else if (forGoals < againstGoals) stats.losses++; else stats.draws++;
+        stats.results.push({ date: match.date, opponent: match.opponent, goalsFor: forGoals, goalsAgainst: againstGoals, result: forGoals > againstGoals ? "W" : forGoals < againstGoals ? "L" : "D" });
         const opp = stats.opponents.get(match.opponent) || { matches: 0, gf: 0, ga: 0 };
         opp.matches++; opp.gf += forGoals; opp.ga += againstGoals; stats.opponents.set(match.opponent, opp);
         for (const p of match.players) {
             const row = stats.players.get(p.name) || { name: p.name, apps: 0, rating: 0, goals: 0, assists: 0, shots: 0, passesMade: 0, passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0, saves: 0, motm: 0, positions: new Map() };
             row.apps++; row.rating += p.rating; row.goals += p.goals; row.assists += p.assists; row.shots += p.shots; row.passesMade += p.passesMade; row.passAttempts += p.passAttempts; row.tackles += p.tackles; row.tackleAttempts += p.tackleAttempts; row.interceptions += p.interceptions; row.dribbles += p.dribbles; row.saves += p.saves; row.motm += p.motm ? 1 : 0;
+            stats.shots += p.shots; stats.passesMade += p.passesMade; stats.passAttempts += p.passAttempts; stats.tackles += p.tackles; stats.tackleAttempts += p.tackleAttempts; stats.interceptions += p.interceptions; stats.dribbles += p.dribbles; stats.possessionWon += p.possessionWon; stats.saves += p.saves;
             const position = p.position || "Unknown"; row.positions.set(position, (row.positions.get(position) || 0) + 1); stats.players.set(p.name, row);
         }
-        stats.shots += match.players.reduce((a, p) => a + p.shots, 0);
     }
     stats.players = [...stats.players.values()].map(p => ({ ...p, avgRating: p.apps ? p.rating / p.apps : 0, passAccuracy: p.passAttempts ? p.passesMade / p.passAttempts * 100 : null, tackleSuccess: p.tackleAttempts ? p.tackles / p.tackleAttempts * 100 : null, goalContributions: p.goals + p.assists })).sort((a, b) => b.avgRating - a.avgRating);
     stats.opponents = [...stats.opponents.entries()].map(([name, value]) => ({ name, ...value }));
     stats.goalDifference = stats.goalsFor - stats.goalsAgainst;
     stats.avgGoalsFor = stats.matches ? stats.goalsFor / stats.matches : 0;
     stats.avgGoalsAgainst = stats.matches ? stats.goalsAgainst / stats.matches : 0;
+    stats.goalDifference = stats.goalsFor - stats.goalsAgainst;
+    stats.avgShots = stats.matches ? stats.shots / stats.matches : 0;
+    stats.passAccuracy = stats.passAttempts ? stats.passesMade / stats.passAttempts * 100 : null;
+    stats.tackleSuccess = stats.tackleAttempts ? stats.tackles / stats.tackleAttempts * 100 : null;
+    stats.cleanSheets = stats.results.filter(match => match.goalsAgainst === 0).length;
+    stats.oneGoalLosses = stats.results.filter(match => match.result === "L" && match.goalsAgainst - match.goalsFor === 1).length;
     stats.points = stats.wins * 3 + stats.draws;
     return stats;
 }

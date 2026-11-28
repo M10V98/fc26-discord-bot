@@ -13,6 +13,7 @@ function adminOnly() {
 }
 
 module.exports = {
+    hidden: true,
     data: new SlashCommandBuilder()
         .setName("knowledge")
         .setDescription("Review and manage learned bot knowledge")

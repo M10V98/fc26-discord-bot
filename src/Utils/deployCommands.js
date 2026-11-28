@@ -82,7 +82,7 @@ async function deployCommands() {
                 continue;
             }
 
-            if (command.hidden) {
+            if (command.hidden || command.hiddenFromDiscord) {
                 console.log(
                     `Skipped hidden command: ${command.data.name}`
                 );

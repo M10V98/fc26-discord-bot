@@ -64,20 +64,123 @@ function glossaryAnswer(question) {
     return found?.text || null;
 }
 
+function isMatchReview(question) {
+    return /\b(recent form|recent matches|last \d+ matches|break down|breakdown|review|analyse|analyze|how did we do|how are we doing|what did we do well|what went well|what should we improve|how can we improve|where can we improve|our performance|team performance|give us feedback|coach us)\b/.test(normalize(question));
+}
+
+function pct(value) {
+    return `${Math.round(value)}%`;
+}
+
+function matchReview(summary) {
+    const players = summary.players || [];
+    const leaders = players.filter(player => player.apps > 0);
+    const contributions = leaders.slice().sort((a, b) => b.goalContributions / b.apps - a.goalContributions / a.apps || b.avgRating - a.avgRating);
+    const creator = contributions.find(player => player.goalContributions > 0);
+    const topRated = leaders.slice().sort((a, b) => b.avgRating - a.avgRating)[0];
+    const passLeader = leaders.filter(player => player.passAttempts > 0).slice().sort((a, b) => b.passesMade / b.apps - a.passesMade / a.apps)[0];
+    const goalsPerGame = summary.avgGoalsFor;
+    const concededPerGame = summary.avgGoalsAgainst;
+    const rawShotRate = summary.shots ? summary.goalsFor / summary.shots * 100 : null;
+
+    let attack;
+    if (summary.shots > 0) {
+        attack = [
+            `• **Output:** ${summary.goalsFor} goals from ${summary.shots} recorded shots (${pct(rawShotRate)} raw conversion; ${goalsPerGame.toFixed(1)} goals per match).`,
+            creator ? `• **Main threat:** ${creator.name} led direct output with ${creator.goals} goals and ${creator.assists} assists in ${creator.apps} appearances.` : "• No player had a recorded goal contribution in this sample.",
+            summary.dribbles > 0 ? `• The squad recorded ${summary.dribbles} dribbles (${(summary.dribbles / summary.matches).toFixed(1)} per match); the count shows ball-carrying activity, not whether a defender was beaten.` : "• Shot totals do not show chance quality; review shot locations before changing the finishing pattern."
+        ].join("\n");
+    } else {
+        attack = [
+            `• **Output:** ${summary.goalsFor} goals (${goalsPerGame.toFixed(1)} per match). Shot totals are missing, so I can't assess volume or finishing from this sample.`,
+            creator ? `• **Main threat:** ${creator.name} led direct output with ${creator.goals} goals and ${creator.assists} assists.` : "• The available data does not identify a leading scorer or assister."
+        ].join("\n");
+    }
+
+    let midfield;
+    if (summary.passAccuracy !== null && summary.passAttempts > 0) {
+        const lead = passLeader ? ` **${passLeader.name}** completed ${passLeader.passesMade}/${passLeader.passAttempts} passes across ${passLeader.apps} appearances.` : "";
+        const interpretation = summary.passAccuracy >= 85
+            ? "That is strong ball retention; it does not by itself prove that possession broke lines or created chances."
+            : summary.passAccuracy < 75
+                ? "There is room to improve retention: support the receiver with a short option and a forward angle, and scan before the ball arrives."
+                : "Use completion as a baseline, then review whether the passes progressed play or simply recycled possession.";
+        midfield = [
+            `• **Ball retention:** ${summary.passesMade}/${summary.passAttempts} passes completed (${pct(summary.passAccuracy)}).${lead}`,
+            `• ${interpretation}`,
+            summary.possessionWon > 0 ? `• The squad recorded ${summary.possessionWon} possessions won; compare these regains with the video to see whether they came from a coordinated press or deeper defending.` : "• Line breaks and turnovers are not recorded here; review midfield possessions that stalled and check the cover behind the ball."
+        ].join("\n");
+    } else {
+        midfield = "• Pass attempts were not available, so I can't judge ball retention or midfield control.\n• In the next review, track completed passes alongside line breaks and chances created.";
+    }
+
+    const defensiveBits = [`• **Outcomes:** ${summary.goalsAgainst} conceded (${concededPerGame.toFixed(1)} per match) and ${summary.cleanSheets} ${summary.cleanSheets === 1 ? "clean sheet" : "clean sheets"}.`];
+    if (summary.tackleAttempts >= 15) {
+        defensiveBits.push(`• **Challenges:** ${pct(summary.tackleSuccess)} tackle success (${summary.tackles}/${summary.tackleAttempts} recorded attempts).`);
+    }
+    if (summary.oneGoalLosses) {
+        defensiveBits.push(`• ${summary.oneGoalLosses} ${summary.oneGoalLosses === 1 ? "loss was" : "losses were"} by one goal. In those matches, protect the centre and keep a safe outlet after conceding while the team resets.`);
+    }
+    if (summary.goalDifference > 0 && summary.losses > summary.wins) {
+        defensiveBits.push(`• The sample still has a **+${summary.goalDifference} goal difference** despite more losses than wins. Results are uneven; inspect each defeat before changing the whole defensive shape.`);
+    } else if (concededPerGame > goalsPerGame) {
+        defensiveBits.push("• The results point toward improving protection without the ball, but score totals cannot identify whether the cause was transition, a duel, or a missed runner.");
+    } else {
+        defensiveBits.push("• The score data does not point to a broad defensive failure. Keep what is limiting goals and review the moments that led to concessions.");
+    }
+    const defence = defensiveBits.join("\n");
+
+    const actions = [];
+    if (summary.oneGoalLosses > 0 || (summary.losses > summary.wins && summary.goalDifference > 0)) {
+        actions.push("Rehearse a short game-state scenario when one goal ahead or level late: keep one outlet high, protect the central lane, and decide together when to press versus retain.");
+    } else if (concededPerGame > goalsPerGame) {
+        actions.push("In the next session, coach the first five seconds after losing the ball: nearest player delays, next player screens the forward pass, and the rest recover goal-side.");
+    } else {
+        actions.push("Repeat the attacking pattern that produced your goals in a small-sided game, then add a transition phase so the team keeps its balance after an attack breaks down.");
+    }
+    if (summary.passAccuracy !== null && summary.passAccuracy < 82) {
+        actions.push("Build midfield support angles: one player shows short, one receives between lines, and a third offers depth. Reward a clean line break, not pass count alone.");
+    } else {
+        actions.push("Review the possessions before your best chances: identify the pass or movement that opened the defence, then build that action into the next practice.");
+    }
+    if (topRated && topRated.apps >= 2) {
+        actions.push(`Use **${topRated.name}**'s ${topRated.avgRating.toFixed(1)} average rating over ${topRated.apps} appearances as a video-review reference: identify the repeatable actions behind that level, rather than treating rating as the cause.`);
+    } else {
+        actions.push("After the next match, review one successful attack and one concession with the players involved; agree a single cue each player can recognise and repeat.");
+    }
+
+    const headline = summary.goalDifference > 0
+        ? `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** You've scored more than you've conceded, but the results are not consistent yet.`
+        : `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** Keep the productive actions and target the phases costing the team goals or points.`;
+    return {
+        answer: headline,
+        sections: [
+            { name: "ANALYSIS · ATTACK DYNAMICS", value: attack },
+            { name: "ANALYSIS · MIDFIELD BALANCE", value: midfield },
+            { name: "ANALYSIS · DEFENSIVE SOLIDITY", value: defence },
+            { name: "ACTION · MANAGER'S CLIPBOARD", value: actions.map(action => `• ${action}`).join("\n") }
+        ],
+        evidence: `${summary.matches} matches · ${summary.wins}W ${summary.draws}D ${summary.losses}L · ${summary.goalsFor} for / ${summary.goalsAgainst} against`,
+        topic: "Recent form review",
+        source: "In house coach + synced match stats"
+    };
+}
+
 function statContext(summary, lesson) {
     if (!summary?.matches) return "";
-    const lines = [`From ${summary.matches} synced ${summary.matches === 1 ? "match" : "matches"}: ${summary.wins}W ${summary.draws}D ${summary.losses}L, ${summary.goalsFor} goals for and ${summary.goalsAgainst} against.`];
-    const players = summary.players || [];
-    const named = players.find(player => player.apps > 0);
+    const lines = [];
     if (lesson.id === "build_up" || lesson.id === "midfield") {
-        const attempts = players.reduce((sum, p) => sum + p.passAttempts, 0);
-        const made = players.reduce((sum, p) => sum + p.passesMade, 0);
-        if (attempts) lines.push(`Tracked players completed ${made}/${attempts} passes (${Math.round(made / attempts * 100)}%). This shows retention, not whether passes progressed the attack.`);
+        if (summary.passAttempts) lines.push(`The squad completed ${summary.passesMade}/${summary.passAttempts} passes (${pct(summary.passAccuracy)}); completion alone does not show whether play progressed.`);
+    }
+    if (lesson.id === "finishing" || lesson.id === "chance_creation") {
+        if (summary.shots) lines.push(`The team scored ${summary.goalsFor} goals from ${summary.shots} recorded shots (${pct(summary.goalsFor / summary.shots * 100)} goals per shot). This does not measure chance quality or shot location.`);
+        else lines.push(`The team scored ${summary.goalsFor} goals, but the sample does not contain reliable shot totals.`);
     }
     if (lesson.id.includes("transition") || lesson.id === "defending") {
-        lines.push(`The team conceded ${summary.avgGoalsAgainst.toFixed(1)} goals per match on average. The score data identifies a defensive outcome, not the exact positioning error.`);
+        lines.push(`The team conceded ${summary.avgGoalsAgainst.toFixed(1)} goals per match and kept ${summary.cleanSheets} clean sheets. The scores show outcomes, not the exact positioning error.`);
     }
-    if (named && lesson.id === "player_development") lines.push(`${named.name} currently leads the listed players on average match rating (${named.avgRating.toFixed(1)} across ${named.apps} appearances).`);
+    if (lesson.id === "pressing" && summary.tackleAttempts >= 10) lines.push(`Recorded tackle success was ${pct(summary.tackleSuccess)} (${summary.tackles}/${summary.tackleAttempts}); it does not show how high or coordinated the press was.`);
+    if (!lines.length) lines.push(`Across ${summary.matches} matches the team scored ${summary.goalsFor} and conceded ${summary.goalsAgainst}. Those totals give context, while video is needed to confirm spacing, movement, and decisions.`);
     return lines.join(" ");
 }
 
@@ -109,6 +212,8 @@ function coachAnswer(summary, question, context = {}) {
         if (pick) return { answer: `**${pick.name} is the strongest statistical option for ${requestedRole === "ATT" ? "an attacking role" : requestedRole === "MDF" ? "midfield" : requestedRole === "DEF" ? "a defensive role" : "goalkeeper"}** in the synced sample: ${pick.apps} appearances, ${pick.avgRating.toFixed(1)} average rating, ${pick.goals} goals and ${pick.assists} assists.\n\n**Selection advice:** Use that as a starting point, then match the role to the job for this game. For a striker, check movement in behind and link play; for a midfielder, scanning and cover; for a defender, communication and decisions when stepping out. The rating is one part of that decision.`, topic: "role selection", source: "In house coach + synced stats" };
     }
 
+    if (summary?.matches && isMatchReview(question)) return matchReview(summary);
+
     const lesson = findLesson(question);
     const selected = lesson || { id: "general", label: "A practical coaching approach", principle: "Start with the next action you want the team to perform. Give players a clear picture of the problem, a simple shared cue, and enough freedom to choose the solution in the game.", actions: ["Name one behaviour to improve rather than changing several things at once.", "Agree what each nearby player does so the ball carrier has support and the team keeps cover behind the attack.", "Review the next session or match, then keep, adjust, or drop the idea based on what players experienced."] };
     const paragraphs = [`**Coach's answer — ${selected.label}:** ${selected.principle}`];
@@ -119,10 +224,23 @@ function coachAnswer(summary, question, context = {}) {
 
     paragraphs.push(`**Work on it:**\n${selected.actions.map((action, index) => `${index + 1}. ${action}`).join("\n")}`);
     const evidence = statContext(summary, selected);
-    if (evidence) paragraphs.push(`**Club context:** ${evidence}`);
 
     const namedPlayer = (summary?.players || []).find(player => player.name && normalize(question).includes(normalize(player.name)));
     if (namedPlayer) paragraphs.push(`**${namedPlayer.name}'s sample:** ${namedPlayer.apps} appearances · ${namedPlayer.avgRating.toFixed(1)} average rating · ${namedPlayer.goals} goals · ${namedPlayer.assists} assists${namedPlayer.passAccuracy === null ? "" : ` · ${Math.round(namedPlayer.passAccuracy)}% pass completion`}. Use the role and video to judge whether those actions fit the team's plan.`);
+
+    if (summary?.matches && lesson) {
+        const tacticalRead = [selected.principle, evidence].filter(Boolean).join(" ");
+        return {
+            answer: `**${selected.label}:** Use the match data as a guide to where to focus, not proof of what happened on video.`,
+            sections: [
+                { name: `ANALYSIS · ${selected.label.toUpperCase()}`, value: tacticalRead },
+                { name: "ACTION · MANAGER'S CLIPBOARD", value: selected.actions.map(action => `• ${action}`).join("\n") }
+            ],
+            evidence: `${summary.matches} matches · ${summary.wins}W ${summary.draws}D ${summary.losses}L · ${summary.goalsFor} for / ${summary.goalsAgainst} against`,
+            topic: selected.label,
+            source: "In house coach + synced match stats"
+        };
+    }
 
     return { answer: paragraphs.join("\n\n"), topic: selected.label, source: summary?.matches ? "In house coach + synced stats" : "In house football coaching knowledge" };
 }

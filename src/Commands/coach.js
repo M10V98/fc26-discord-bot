@@ -29,13 +29,17 @@ module.exports = {
         if (first && second) context.comparison = comparePlayers(require("../Services/matchAnalyst").aggregate(matches), first, second);
         const result = await analyze(matches, question, context);
         const summary = result.summary;
-        const evidence = summary.matches
-            ? `**Match sample:** ${summary.matches} matches · ${summary.wins}W ${summary.draws}D ${summary.losses}L · ${summary.goalsFor} scored / ${summary.goalsAgainst} conceded · ${summary.avgGoalsFor.toFixed(1)} for and ${summary.avgGoalsAgainst.toFixed(1)} against per match`
-            : "No match sample available. This is a general coaching answer, not a review of your club's results.";
         const embed = new EmbedBuilder().setColor(0x29c9ff).setTitle(summary.matches ? "🧠 FC Valenza Coach · Match Review" : "🧠 FC Valenza Coach")
             .setDescription(result.answer || result.error || "The analyst could not complete that review.")
-            .addFields({ name: "Match evidence", value: evidence })
             .setFooter({ text: `${FOOTER.text} · ${result.source || "In house football coach"}` });
+        if (result.sections?.length) {
+            embed.addFields(result.sections.map(section => ({
+                name: section.name,
+                value: String(section.value || "No relevant match data is available.").slice(0, 1024)
+            })));
+        } else if (!summary.matches) {
+            embed.addFields({ name: "Club match data", value: "No recent match sample was available. This is a general coaching answer." });
+        }
         await interaction.editReply({ embeds: [embed] });
     }
 };

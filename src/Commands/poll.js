@@ -151,6 +151,7 @@ async function createPoll(interaction, question, options) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("poll")
         .setDescription("Create a poll")

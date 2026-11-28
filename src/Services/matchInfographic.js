@@ -226,13 +226,15 @@ function buildRows(players) {
             const player =
                 enrichPlayerStats(rawPlayer);
 
-            const passes =
-                `${player.passesmade || 0} / ${player.passattempts || 0} ` +
-                `(${percent(player.passesmade, player.passattempts)}%)`;
+            const hasPassData = rawPlayer.passattempts != null || rawPlayer.passesmade != null;
+            const hasTackleData = rawPlayer.tackleattempts != null || rawPlayer.tacklesmade != null;
+            const passes = hasPassData
+                ? `${player.passesmade || 0}/${player.passattempts || 0}`
+                : "—";
 
-            const tackles =
-                `${player.tacklesmade || 0} / ${player.tackleattempts || 0} ` +
-                `(${percent(player.tacklesmade, player.tackleattempts)}%)`;
+            const tackles = hasTackleData
+                ? `${player.tacklesmade || 0}/${player.tackleattempts || 0}`
+                : "—";
 
             const badges = [
                 player.mom === "1" ? "MOTM" : ""
@@ -249,11 +251,16 @@ function buildRows(players) {
                 goals: player.goals || "0",
                 shots: player.shots || "0",
                 assists: player.assists || "0",
-                keypasses: player.keypasses || player.keyPasses || "0",
+                keypasses: player.keypasses ?? player.keyPasses ?? "—",
                 passAccuracy: percent(player.passesmade, player.passattempts),
+                passAttempts: String(player.passattempts || 0),
+                minutes: toNumber(player.secondsPlayed) ? String(Math.round(toNumber(player.secondsPlayed) / 60)) : "—",
                 secondAssists: String(player.secondassists || player.secondAssists || 0),
                 passes,
                 tackles,
+                tackleAttempts: String(player.tackleattempts || 0),
+                hasPassData,
+                hasTackleData,
                 dribbles: String(player.dribbles || 0),
                 interceptions: String(player.interceptions || 0),
                 saves: String(saveCount(player))
@@ -300,7 +307,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
     const minutes = getMinutesPlayed(players);
     const homeName = home.details?.name || "Home";
     const awayName = away.details?.name || "Away";
-    const matchType = match.clubs?.[String(ourClubId)]?.matchType || home.matchType || "Match";
+    const matchType = readMatchType(match, ourClubId);
     const outcomeColor = Number(home.goals) > Number(away.goals) ? "#21df9a" : Number(home.goals) < Number(away.goals) ? "#ff5474" : "#c7d5ee";
     const roleOf = value => {
         const pos = String(value || "").toUpperCase();
@@ -329,7 +336,8 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
     };
     const homeStats = totals(homePlayers);
     const awayStats = totals(awayPlayers);
-    const stats = [["SHOTS", homeStats.shots, awayStats.shots], ["PASSES", homeStats.passes, awayStats.passes], ["PASS ACCURACY", `${homeStats.accuracy}%`, `${awayStats.accuracy}%`], ["DRIBBLES", homeStats.dribbles, awayStats.dribbles], ["POSSESSION WON", homeStats.possession, awayStats.possession], ["TACKLES", homeStats.tackles, awayStats.tackles], ["INTERCEPTIONS", homeStats.interceptions, awayStats.interceptions], ["BLOCKS", homeStats.blocks, awayStats.blocks], ["SAVES", homeStats.saves, awayStats.saves]];
+    const stats = [["SHOTS", homeStats.shots, awayStats.shots], ["PASSES", homeStats.passes, awayStats.passes], ["PASS ACCURACY", `${homeStats.accuracy}%`, `${awayStats.accuracy}%`], ["DRIBBLES", homeStats.dribbles, awayStats.dribbles], ["POSSESSION WON", homeStats.possession, awayStats.possession], ["TACKLES", homeStats.tackles, awayStats.tackles], ["INTERCEPTIONS", homeStats.interceptions, awayStats.interceptions], ["BLOCKS", homeStats.blocks, awayStats.blocks], ["SAVES", homeStats.saves, awayStats.saves]]
+        .filter(([, left, right]) => (Number.parseFloat(String(left).replace(/[^\d.-]/g, "")) || 0) + (Number.parseFloat(String(right).replace(/[^\d.-]/g, "")) || 0) > 0);
     const positions = ["ATT", "MDF", "DEF", "GK"];
     const colors = { ATT: "#ff5474", MDF: "#21df9a", DEF: "#5591ff", GK: "#a58bff" };
     const grouped = positions.map(group => ({ group, rows: rows.filter(row => roleOf(row.position) === group) })).filter(group => group.rows.length);
@@ -342,7 +350,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
         text(960, 53, `${formatMatchType(matchType).toUpperCase()}  ·  MATCH REPORT`, { size: 29, weight: 900, anchor: "middle", fill: "#d8e8fa" }),
         text(960, 88, `${formatDate(match.timestamp)}  ·  ${minutes ? `${minutes} MIN` : "FULL TIME"}  ·  ${home.details?.stadName || away.details?.stadName || "CLUB STADIUM"}`, { size: 21, weight: 750, anchor: "middle", fill: "#afc1d6" }),
         text(630, 193, homeName, { size: 46, weight: 900, anchor: "end" }),
-        text(1290, 193, awayName, { size: 46, weight: 900 }),
+        rowText(1290, 193, awayName, 13, { size: 46, weight: 900 }),
         `<circle cx="220" cy="175" r="70" fill="rgba(3,12,25,.55)" stroke="#21df9a" stroke-opacity=".8" stroke-width="3"/>`,
         `<circle cx="1700" cy="175" r="70" fill="rgba(3,12,25,.55)" stroke="#5591ff" stroke-opacity=".8" stroke-width="3"/>`,
         !badgeStatus.home ? text(220, 187, getInitials(homeName), { size: 34, weight: 950, anchor: "middle", fill: "#21df9a" }) : "",
@@ -361,21 +369,40 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
     ];
     const statLines = stats.flatMap(([label, leftValue, rightValue], index) => {
         const y = 444 + index * 59;
-        const max = Math.max(Number(String(leftValue).replace(/[^\d.]/g, "")) || 0, Number(String(rightValue).replace(/[^\d.]/g, "")) || 0, 1);
-        const leftRatio = (Number(String(leftValue).replace(/[^\d.]/g, "")) || 0) / max;
-        const rightRatio = (Number(String(rightValue).replace(/[^\d.]/g, "")) || 0) / max;
+        const leftTotal = Math.max(0, Number.parseFloat(String(leftValue).replace(/[^\d.-]/g, "")) || 0);
+        const rightTotal = Math.max(0, Number.parseFloat(String(rightValue).replace(/[^\d.-]/g, "")) || 0);
+        const total = leftTotal + rightTotal;
+        const fullWidth = 388;
+        const leftWidth = total ? fullWidth * leftTotal / total : 0;
+        const rightWidth = total ? fullWidth - leftWidth : 0;
         return [
             `<line x1="78" y1="${y + 31}" x2="622" y2="${y + 31}" stroke="rgba(54,190,239,.35)" stroke-width="2"/>`,
             text(82, y + 18, String(leftValue), { size: 24, weight: 900, fill: "#21df9a" }),
             text(350, y - 12, label, { size: 15, weight: 850, anchor: "middle", fill: "#becbe0" }),
             text(617, y + 18, String(rightValue), { size: 24, weight: 900, anchor: "end" }),
-            `<rect x="166" y="${y + 8}" width="160" height="8" rx="4" fill="#111b2b"/>`,
-            `<rect x="166" y="${y + 8}" width="${Math.max(2, 160 * leftRatio)}" height="8" rx="4" fill="#21df9a"/>`,
-            `<rect x="394" y="${y + 8}" width="160" height="8" rx="4" fill="#111b2b"/>`,
-            `<rect x="394" y="${y + 8}" width="${Math.max(2, 160 * rightRatio)}" height="8" rx="4" fill="#c9d2df"/>`
+            `<rect x="166" y="${y + 8}" width="${fullWidth}" height="9" rx="4.5" fill="#111b2b"/>`,
+            total ? `<rect x="166" y="${y + 8}" width="${leftWidth}" height="9" rx="4.5" fill="#21df9a"/>` : "",
+            total ? `<rect x="${166 + leftWidth}" y="${y + 8}" width="${rightWidth}" height="9" rx="4.5" fill="#c9d2df"/>` : "",
+            total && leftWidth > 0 && rightWidth > 0 ? `<line x1="${166 + leftWidth}" y1="${y + 6}" x2="${166 + leftWidth}" y2="${y + 19}" stroke="#07101c" stroke-width="2"/>` : ""
         ];
     });
-    const tableHeaders = [["PLAYER", 724, "start"], ["POS", 1007, "middle"], ["G", 1084, "middle"], ["A", 1142, "middle"], ["SHT", 1210, "middle"], ["KP", 1278, "middle"], ["PASS", 1370, "middle"], ["PASS%", 1464, "middle"], ["TKL", 1545, "middle"], ["INT", 1622, "middle"], ["SAV", 1694, "middle"], ["RTG", 1790, "middle"]];
+    const hasValue = key => rows.some(row => (Number.parseFloat(String(row[key] ?? "").replace(/[^\d.-]/g, "")) || 0) > 0);
+    const statColumns = [
+        { label: "G", key: "goals" },
+        { label: "A", key: "assists" },
+        { label: "SHT", key: "shots" },
+        ...(hasValue("passAttempts") ? [{ label: "PASS", key: "passes" }, { label: "PASS%", key: "passAccuracy" }] : []),
+        ...(hasValue("minutes") ? [{ label: "MIN", key: "minutes" }] : []),
+        ...(hasValue("keypasses") ? [{ label: "KP", key: "keypasses" }] : []),
+        ...(hasValue("tackleAttempts") || hasValue("tackles") ? [{ label: "TKL", key: "tackles" }] : []),
+        ...(hasValue("interceptions") ? [{ label: "INT", key: "interceptions" }] : []),
+        ...(hasValue("saves") ? [{ label: "SAV", key: "saves" }] : []),
+        { label: "RTG", key: "rating" }
+    ];
+    const statsStart = 1084;
+    const statsEnd = 1790;
+    const statX = index => statColumns.length === 1 ? statsStart : statsStart + index * (statsEnd - statsStart) / (statColumns.length - 1);
+    const tableHeaders = [["PLAYER", 724, "start"], ["POS", 1007, "middle"], ...statColumns.map((column, index) => [column.label, statX(index), "middle"])];
     const table = [
         ...tableHeaders.map(([label, x, anchor]) => text(x, 421, label, { size: 17, weight: 900, anchor, fill: "#c7d5e7" })),
         `<line x1="690" y1="434" x2="1840" y2="434" stroke="#3a5167" stroke-width="2"/>`
@@ -391,9 +418,13 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
             table.push(`<rect x="680" y="${rowY - 22}" width="1170" height="27" fill="${active ? "rgba(255,207,82,.16)" : index % 2 ? "rgba(13,27,44,.76)" : "rgba(3,10,20,.65)"}" ${active ? 'stroke="#ffcf52" stroke-width="2"' : ""}/>`);
             table.push(`<rect x="696" y="${rowY - 17}" width="48" height="20" rx="5" fill="${c}"/>`, text(720, rowY - 2, section.group, { size: 12, weight: 950, anchor: "middle", fill: "#07101c" }));
             table.push(rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 22, { size: 16, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }));
-            const values = [row.goals, row.assists, row.shots, row.keypasses, row.passes, `${row.passAccuracy}%`, row.tackles, row.interceptions, row.saves, row.rating];
-            const xs = [1084, 1142, 1210, 1278, 1370, 1464, 1545, 1622, 1694, 1790];
-            values.forEach((value, i) => table.push(text(xs[i], rowY, String(value), { size: 15, weight: i === 9 ? 900 : 750, anchor: "middle", fill: i === 9 ? (active ? "#ffcf52" : "#8bdcff") : "#f3f6fb" })));
+            statColumns.forEach((column, i) => {
+                const value = column.key === "passes" ? row.passes
+                    : column.key === "passAccuracy" ? (row.hasPassData ? `${row.passAccuracy}%` : "—")
+                        : column.key === "tackles" ? (row.hasTackleData ? row.tackles : "—")
+                            : row[column.key];
+                table.push(text(statX(i), rowY, String(value ?? "—"), { size: 15, weight: column.key === "rating" ? 900 : 750, anchor: "middle", fill: column.key === "rating" ? (active ? "#ffcf52" : "#8bdcff") : "#f3f6fb" }));
+            });
             rowY += 34;
         }
     }
@@ -417,7 +448,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
     );
 }
 
-async function fetchBadgeInput(crestAssetId, left, top) {
+async function fetchBadgeInput(crestAssetId, left, top, size = BADGE_SIZE) {
 
     const url = /^https?:\/\//i.test(String(crestAssetId || ""))
         ? String(crestAssetId)
@@ -455,7 +486,7 @@ async function fetchBadgeInput(crestAssetId, left, top) {
             Buffer.from(arrayBuffer);
 
         const badge = await sharp(raw)
-            .resize(BADGE_SIZE, BADGE_SIZE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
             .png()
             .toBuffer();
 
@@ -533,6 +564,126 @@ async function generateMatchInfographic(match, ourClubId) {
         .toBuffer();
 }
 
+function readMatchType(match, ourClubId) {
+    const raw = [
+        match?.matchType,
+        match?.matchtype,
+        match?.clubs?.[String(ourClubId)]?.matchType,
+        match?.clubs?.[String(ourClubId)]?.matchtype
+    ].find(value => /[a-z]/i.test(String(value || "")));
+    const value = String(raw || "").toLowerCase();
+    if (value.includes("friendly")) return "Friendly";
+    if (value.includes("playoff")) return "Playoff";
+    if (value.includes("league")) return "League";
+    if (value.includes("cup")) return "Cup";
+    return "Club match";
+}
+
+function summarizeContributors(players, stat) {
+    const list = Object.entries(players || {})
+        .map(([id, raw]) => {
+            const player = enrichPlayerStats(raw);
+            return { name: player.playername || id, value: toNumber(player[stat]) };
+        })
+        .filter(player => player.value > 0)
+        .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    if (!list.length) return "—";
+    return list.map(player => `${player.name}${player.value > 1 ? ` ×${player.value}` : ""}`).join(" · ");
+}
+
+async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "Our Club") {
+    const clubId = String(ourClubId);
+    const validMatches = (matches || [])
+        .filter(match => Object.keys(match?.clubs || {}).length >= 2 && match.clubs?.[clubId])
+        .slice(0, 5);
+    if (!validMatches.length) return null;
+
+    let wins = 0, draws = 0, losses = 0, goalsFor = 0, goalsAgainst = 0;
+    for (const match of validMatches) {
+        const our = match.clubs[clubId];
+        const opponent = Object.entries(match.clubs).find(([id]) => id !== clubId)?.[1];
+        const gf = toNumber(our.goals), ga = toNumber(opponent?.goals);
+        goalsFor += gf; goalsAgainst += ga;
+        if (gf > ga) wins++;
+        else if (gf < ga) losses++;
+        else draws++;
+    }
+
+    const lines = [
+        `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(2,8,18,.34)"/>`,
+        `<rect x="0" y="0" width="${WIDTH}" height="8" fill="#29c9ff"/>`,
+        `<rect x="55" y="160" width="1810" height="850" rx="14" fill="rgba(3,11,23,.82)" stroke="rgba(41,201,255,.72)" stroke-width="2"/>`,
+        `<rect x="55" y="160" width="1810" height="6" fill="#29c9ff"/>`,
+        text(960, 57, `${truncate(clubName, 22).toUpperCase()}  ·  LAST ${validMatches.length} MATCHES`, { size: 31, weight: 950, anchor: "middle", fill: "#d8e8fa" }),
+        text(960, 112, `ALL COMPETITIONS   ·   ${wins}W  ${draws}D  ${losses}L   ·   ${goalsFor} FOR / ${goalsAgainst} AGAINST`, { size: 23, weight: 800, anchor: "middle", fill: "#b9c9de" })
+    ];
+
+    const savedClubBadge = validMatches
+        .map(match => match.clubs?.[clubId]?.details?.customKit?.crestAssetId)
+        .find(Boolean);
+    const clubBadge = savedClubBadge || await getCrestUrl(clubId).catch(() => null);
+    const badgeInputs = [];
+    const ownBadge = await fetchBadgeInput(clubBadge, 78, 24, 100);
+    if (ownBadge) badgeInputs.push(ownBadge);
+    else lines.push(`<circle cx="128" cy="74" r="48" fill="rgba(3,12,25,.72)" stroke="#29c9ff" stroke-width="3"/>`, text(128, 83, getInitials(clubName), { size: 28, weight: 950, anchor: "middle", fill: "#29c9ff" }));
+
+    const rowHeight = 164;
+    for (const [index, match] of validMatches.entries()) {
+        const y = 176 + index * rowHeight;
+        const our = match.clubs[clubId];
+        const [opponentId, opponent] = Object.entries(match.clubs).find(([id]) => id !== clubId) || [null, null];
+        if (!opponent) continue;
+        const players = match.players?.[clubId] || {};
+        const roster = Object.entries(players).map(([id, raw]) => ({
+            id,
+            player: enrichPlayerStats(raw)
+        }));
+        const mvp = roster.find(item => item.player.mom === "1") || roster.slice().sort((a, b) => toNumber(b.player.rating) - toNumber(a.player.rating))[0];
+        const ourGoals = toNumber(our.goals), opponentGoals = toNumber(opponent.goals);
+        const resultColor = ourGoals > opponentGoals ? "#21df9a" : ourGoals < opponentGoals ? "#ff5474" : "#c8d3e2";
+        const opponentName = opponent.details?.name || "Opposition";
+        const ourName = our.details?.name || clubName;
+        const opponentPlayers = match.players?.[String(opponentId)] || {};
+        const yTop = y + 8;
+        lines.push(
+            `<rect x="75" y="${yTop}" width="1770" height="150" rx="9" fill="${index % 2 ? "rgba(14,27,45,.72)" : "rgba(4,13,26,.78)"}" stroke="rgba(78,110,145,.46)" stroke-width="1.5"/>`,
+            `<rect x="75" y="${yTop}" width="6" height="150" rx="3" fill="${resultColor}"/>`,
+            text(102, yTop + 30, `${String(index + 1).padStart(2, "0")}  ·  ${readMatchType(match, clubId).toUpperCase()}  ·  ${formatDate(match.timestamp).toUpperCase()}`, { size: 16, weight: 850, fill: "#aebfd4" }),
+            rowText(190, yTop + 69, ourName, 22, { size: 27, weight: 900, anchor: "start" }),
+            text(850, yTop + 78, String(ourGoals), { size: 50, weight: 950, anchor: "middle", fill: resultColor }),
+            text(960, yTop + 76, "–", { size: 42, weight: 800, anchor: "middle", fill: "#29c9ff" }),
+            text(1070, yTop + 78, String(opponentGoals), { size: 50, weight: 950, anchor: "middle", fill: "#f4f7fc" }),
+            rowText(1170, yTop + 69, opponentName, 22, { size: 27, weight: 900, anchor: "start" }),
+            `<line x1="102" y1="${yTop + 91}" x2="1815" y2="${yTop + 91}" stroke="rgba(57,91,127,.48)" stroke-width="1"/>`,
+            `<line x1="960" y1="${yTop + 101}" x2="960" y2="${yTop + 143}" stroke="rgba(57,91,127,.56)" stroke-width="1"/>`,
+            text(102, yTop + 115, `CLUB MVP  ·  ${mvp?.player.playername || "Not recorded"}${mvp ? `  ·  ${toNumber(mvp.player.rating).toFixed(1)} RTG` : ""}`, { size: 15, weight: 900, fill: "#ffcf52" }),
+            rowText(102, yTop + 140, `GOALS  ${summarizeContributors(players, "goals")}`, 43, { size: 14, weight: 800, fill: "#f2f5fa" }),
+            rowText(540, yTop + 140, `ASSISTS  ${summarizeContributors(players, "assists")}`, 49, { size: 14, weight: 800, fill: "#d8e8fa" }),
+            text(1000, yTop + 115, "OPPOSITION", { size: 15, weight: 900, fill: "#b9c9de" }),
+            rowText(1000, yTop + 140, `GOALS  ${summarizeContributors(opponentPlayers, "goals")}`, 42, { size: 14, weight: 800, fill: "#f2f5fa" }),
+            rowText(1400, yTop + 140, `ASSISTS  ${summarizeContributors(opponentPlayers, "assists")}`, 46, { size: 14, weight: 800, fill: "#d8e8fa" })
+        );
+
+        const badgeId = opponent.details?.customKit?.crestAssetId;
+        const badgeUrl = badgeId || (opponentId ? await getCrestUrl(opponentId).catch(() => null) : null);
+        const badge = await fetchBadgeInput(badgeUrl, 1768, yTop + 41, 68);
+        if (badge) badgeInputs.push(badge);
+        else lines.push(`<circle cx="1802" cy="${yTop + 75}" r="32" fill="rgba(3,12,25,.72)" stroke="#7e93af" stroke-width="2"/>`, text(1802, yTop + 82, getInitials(opponentName), { size: 18, weight: 900, anchor: "middle", fill: "#b9c9de" }));
+    }
+
+    const brand = String(process.env.BOT_BRAND || "FC VALENZA").toUpperCase();
+    lines.push(text(960, 1060, `${brand}  ·  RECENT FORM`, { size: 23, weight: 900, anchor: "middle", fill: "#d5e0f1" }));
+    const svg = Buffer.from(`<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg"><style>${getFontCss()}</style>${lines.join("")}</svg>`);
+    return sharp(TEMPLATE_PATH)
+        .resize(WIDTH, HEIGHT, { fit: "cover" })
+        .blur(2)
+        .modulate({ brightness: 0.62, saturation: 0.9 })
+        .composite([{ input: svg }, ...badgeInputs])
+        .png()
+        .toBuffer();
+}
+
 module.exports = {
-    generateMatchInfographic
+    generateMatchInfographic,
+    generateRecentMatchesInfographic
 };

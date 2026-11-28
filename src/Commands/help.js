@@ -40,11 +40,11 @@ module.exports = {
             "`/coach` gives tactical advice or reviews recent matches. `/ask` answers general football questions.",
             "",
             "**Sessions & community**",
-            "`/schedule` manages team sessions and RSVPs. `/poll`, `/quiz`, `/inform`, and `/staff` support the community.",
+            "`/schedule` manages team sessions and RSVPs. `/quiz`, `/inform`, and `/staff` support the community.",
             isManager ? "" : null,
             isManager ? "**Manager tools**" : null,
             isManager ? "`/club` manages linked clubs. `/settings` configures bot channels. `/syncstats` updates match history." : null,
-            isManager ? "`/mod` manages moderation. `/knowledge` reviews club knowledge shared with the football assistant." : null,
+            isManager ? "`/mod` manages moderation and staff actions." : null,
             canModerate ? "" : null,
             canModerate ? "**Moderation**" : null,
             canModerate ? "Use `/mod` to warn, timeout, or ban members and review infractions." : null

@@ -1204,7 +1204,7 @@ async function answerQuestion(guildId, question) {
             return "🧪 Use `/chemistry player1 player2` to measure how two claimed players perform together: matches, win rate, average rating and Chemistry Score.";
 
         case "poll_help":
-            return "🗳️ Use `/poll create` with a question and at least two options. The bot posts buttons and keeps the vote count live.";
+            return "🗳️ Poll commands are currently unavailable. Ask a server manager to use Discord's built-in poll option.";
 
         case "quiz_help":
             return "🧠 Use `/quiz start` to begin a server-wide quiz. Each question stays open for 30 seconds, then the bot advances automatically until someone presses Stop.";
