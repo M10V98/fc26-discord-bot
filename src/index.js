@@ -35,6 +35,7 @@ const {
 const {
     startActiveCheckScheduler
 } = require("./Services/activeCheck");
+const { startWeeklyAwardsScheduler } = require("./Services/weeklyAwardsScheduler");
 
 const {
     handleDeleteSessionButton,
@@ -144,6 +145,7 @@ client.once(
 
         startAutoStatsSync();
         startActiveCheckScheduler(readyClient);
+        startWeeklyAwardsScheduler(readyClient);
         startScheduleSessionCleanup(readyClient);
         await client.commands
             .get("quiz")
@@ -645,7 +647,7 @@ if (isAdminClaimMenu) {
                     });
                 }
 
-                await stopAutoMode(guildId);
+                await stopAutoMode(guildId, { channel: interaction.channel });
 
                 await interaction.reply({
                     content: "AutoMode stopped.",

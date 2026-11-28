@@ -1,6 +1,7 @@
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const db = require("../Utils/db");
-const { getWeeklyAwards } = require("../Services/clubAwards");
+const { getWeeklyAwards, previousWeekStart, mondayStart } = require("../Services/clubAwards");
+const { buildWeeklyAwardsGraphic } = require("../Services/weeklyAwardsGraphic");
 const { number, FOOTER } = require("../Utils/embedStyle");
 
 function line(player) {
@@ -22,18 +23,22 @@ function makeEmbed(awards, clubName) {
             { name: "🔁 Substitutes", value: awards.substitutes.length ? awards.substitutes.map(p => `**${p.name}** · ${p.group} · ${number(p.score, 1)}`).join("\n") : "No eligible substitutes this week." },
             { name: "Goalkeeper", value: line(awards.categories.GK.winner), inline: true }
         )
-        .setFooter({ text: `${FOOTER} · Minimum 3 matches · Club awards` });
+        .setImage("attachment://weekly-awards.png")
+        .setFooter({ text: `${FOOTER.text} · Minimum 3 matches · Club awards` });
 }
 
 module.exports = {
-    data: new SlashCommandBuilder().setName("awards").setDescription("Show this week's club awards and Team of the Week"),
+    data: new SlashCommandBuilder().setName("awards").setDescription("Show the last completed week's club awards and Team of the Week"),
+    makeEmbed,
     async execute(interaction) {
         await interaction.deferReply();
         const club = await db.get("SELECT * FROM guild_clubs WHERE guild_id = ? AND is_default = 1", [interaction.guild.id]);
-        if (!club) return interaction.editReply("No club is linked yet. Ask a manager to use `/linkclub`.");
-        const awards = await getWeeklyAwards(interaction.guild.id, club.club_id);
-        if (!awards.totalMatches) return interaction.editReply("I haven't archived any matches for this week yet. Start AutoMode to collect match history, then run `/awards` again.");
+        if (!club) return interaction.editReply("No club is linked yet. Ask a manager to use `/club server add`.");
+        const start = previousWeekStart();
+        const awards = await getWeeklyAwards(interaction.guild.id, club.club_id, { start, end: mondayStart() });
+        if (!awards.totalMatches) return interaction.editReply("I haven't archived any matches in the last completed award week. Start AutoMode to collect match history, then run `/awards` again.");
         const clubName = club.club_name || "Your Club";
-        await interaction.editReply({ embeds: [makeEmbed(awards, clubName)] });
+        const graphic = await buildWeeklyAwardsGraphic(awards, clubName);
+        await interaction.editReply({ embeds: [makeEmbed(awards, clubName)], files: [{ attachment: graphic, name: "weekly-awards.png" }] });
     }
 };

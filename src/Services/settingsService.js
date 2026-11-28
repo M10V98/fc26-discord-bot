@@ -11,7 +11,8 @@ const KEYS = {
     compInFormWindow: "comp_in_form_window",
     schedulePreTagMinutes: "schedule_pre_tag_minutes",
     managerChannelId: "manager_channel_id",
-    potnChannelId: "potn_channel_id"
+    potnChannelId: "potn_channel_id",
+    announcementsChannelId: "announcements_channel_id"
 };
 
 async function getSetting(guildId, key) {
@@ -69,7 +70,8 @@ async function getGuildSettings(guildId) {
         schedulePreTagMinutes:
             Number(values.get(KEYS.schedulePreTagMinutes) || DEFAULTS.schedulePreTagMinutes),
         managerChannelId: values.get(KEYS.managerChannelId) || null,
-        potnChannelId: values.get(KEYS.potnChannelId) || null
+        potnChannelId: values.get(KEYS.potnChannelId) || null,
+        announcementsChannelId: values.get(KEYS.announcementsChannelId) || null
     };
 }
 

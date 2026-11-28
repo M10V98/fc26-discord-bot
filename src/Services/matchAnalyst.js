@@ -1,9 +1,6 @@
-const OpenAI = require("openai");
 const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
-
-const client = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null;
-const model = process.env.OPENAI_MODEL || "gpt-5.4-nano";
+const { coachAnswer } = require("./localCoach");
 const n = value => Number(value || 0);
 
 function summarizeMatch(match, clubId) {
@@ -52,16 +49,32 @@ function promptFor(summary, question, context = {}) {
     return `You are an experienced, constructive football coach and analyst. Answer in coherent footballing language that players and managers can use. Begin with a direct answer, then explain the evidence, the tactical interpretation, and 2-4 practical actions. Use concepts such as build-up, progression, width, depth, support angles, third-player combinations, rest defence, compactness, pressing triggers, transition moments, and chance quality only when they fit the evidence. For general coaching questions, draw on sound principles: realistic game-related practices, decision-rich activities, purposeful transitions, clear objectives, positive and specific feedback, and guided questions that help players recognise solutions. Be positive but candid; critique the team behaviour, not a player's character. Distinguish measured facts from hypotheses. Stats describe outcomes and actions, not video: never claim to know formation, spacing, pressing shape, passing direction, chance quality, or causes that are not represented in the supplied data. Consider opponent, scoreline, sample size, role, and opportunity. Do not overinterpret one match or raw totals; use per-match rates and efficiency where supplied. Say plainly when the evidence cannot answer the question and suggest what would help. Avoid generic advice.\nQuestion: ${question}\nEvidence: ${JSON.stringify({ summary, context })}`;
 }
 
+function localCoachAnswer(summary, question) {
+    if (!summary.matches) {
+        return "I can give you a stats based match review once the club has synced match data. For a general tactical question, the AI service needs its OpenAI credits restored.";
+    }
+    const leaders = summary.players.filter(player => player.apps > 0);
+    const bestRated = leaders[0];
+    const mostProductive = leaders.slice().sort((a, b) => b.goalContributions - a.goalContributions)[0];
+    const bestPasser = leaders.filter(player => player.passAccuracy !== null && player.passAttempts >= 10).sort((a, b) => b.passAccuracy - a.passAccuracy)[0];
+    const form = `${summary.wins} wins, ${summary.draws} draws and ${summary.losses} losses from ${summary.matches} matches`;
+    const paragraphs = [`**Coach's read:** ${form}, with ${summary.goalsFor} goals scored and ${summary.goalsAgainst} conceded (${summary.avgGoalsFor.toFixed(1)} for and ${summary.avgGoalsAgainst.toFixed(1)} against per match).`];
+    if (bestRated) paragraphs.push(`**Reliable performance:** ${bestRated.name} leads the sample at ${bestRated.avgRating.toFixed(1)} average rating over ${bestRated.apps} appearances${bestRated.goalContributions ? `, with ${bestRated.goalContributions} goal contributions` : ""}.`);
+    if (mostProductive && mostProductive.name !== bestRated?.name && mostProductive.goalContributions > 0) paragraphs.push(`**Attacking output:** ${mostProductive.name} has ${mostProductive.goals} goals and ${mostProductive.assists} assists. Build the next review around how the team creates their opportunities; the stats alone do not show the movement or chance quality.`);
+    if (bestPasser) paragraphs.push(`**On the ball:** ${bestPasser.name} completed ${bestPasser.passesMade}/${bestPasser.passAttempts} passes (${Math.round(bestPasser.passAccuracy)}%). Use this as a starting point to review support angles and forward options, rather than treating completion rate alone as proof of effective progression.`);
+    const actions = [];
+    if (summary.avgGoalsAgainst > summary.avgGoalsFor) actions.push("Review the five seconds after losing possession: identify who presses the ball and who protects the space behind that pressure.");
+    else if (summary.avgGoalsFor > summary.avgGoalsAgainst) actions.push("Keep the attacking patterns that are producing goals, and check whether the team can repeat them against a set defence.");
+    if (summary.losses > summary.wins) actions.push("In the next session, rehearse compact recovery runs and clear cover responsibilities before adding more pressing intensity.");
+    else actions.push("Reinforce the strongest repeatable behaviours with a small sided game that rewards quick support and good decisions after turnovers.");
+    paragraphs.push(`**Next session:** ${actions.slice(0, 2).join(" ")} These are data led prompts, not video confirmed causes.`);
+    if (/credit|billing|api key/i.test(question || "")) paragraphs.push("**Service note:** the AI coach could not reach its language model because the OpenAI account has no available credits. This is a limited local stats review.");
+    return paragraphs.join("\n\n");
+}
+
 async function analyze(matches, question, context = {}) {
     const summary = aggregate(matches);
-    if (!client) return { summary, answer: null, error: "AI is unavailable because OPENAI_API_KEY is not configured." };
-    try {
-        const response = await client.chat.completions.create({ model, temperature: 0.2, max_tokens: 1000, messages: [{ role: "user", content: promptFor(summary, question, context) }] });
-        return { summary, answer: response.choices?.[0]?.message?.content?.trim() || "The analyst returned no answer." };
-    } catch (error) {
-        console.error("match analyst error:", error.message);
-        return { summary, answer: null, error: "The AI analyst could not finish this review right now. The match summary is still available." };
-    }
+    return { summary, ...coachAnswer(summary, question, context) };
 }
 
 async function loadArchivedMatches(guildId, clubId, limit = 10) {

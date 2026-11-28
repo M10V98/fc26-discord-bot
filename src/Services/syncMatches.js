@@ -61,9 +61,9 @@ const DIAGNOSTIC_INTERVAL_MS =
     10 * 60 * 1000;
 const SESSION_END_QUIET_MS = Math.max(5 * 60 * 1000, Number(process.env.AUTOMODE_SESSION_END_MS || 15 * 60 * 1000));
 
-async function finishAutoModeSession(guildId, channel, row, now) {
+async function finishAutoModeSession(guildId, channel, row, now, force = false) {
     const lastActivity = Number(row.last_activity_at || row.started_at || 0);
-    if (!row.session_started_at || row.session_recap_sent_at || now - lastActivity < SESSION_END_QUIET_MS) return false;
+    if (!row.session_started_at || row.session_recap_sent_at || (!force && now - lastActivity < SESSION_END_QUIET_MS)) return false;
     const started = Number(row.session_started_at);
     const recap = await buildSessionRecap(guildId, row.club_id, started, Math.floor(lastActivity / 1000));
     if (!recap) return false;
@@ -293,6 +293,19 @@ async function updateAutoModeState(guildId, fields) {
 
 async function stopAutoMode(guildId, options = {}) {
 
+    const row = await db.get(
+        `SELECT automode.*, guild_clubs.club_id
+         FROM automode JOIN guild_clubs ON guild_clubs.guild_id = automode.guild_id AND guild_clubs.is_default = 1
+         WHERE automode.guild_id = ?`,
+        [guildId]
+    );
+    const channel = options.channel || (options.client && row?.channel_id ? await options.client.channels.fetch(row.channel_id).catch(() => null) : null);
+    if (row && channel && row.session_started_at && !row.session_recap_sent_at) {
+        await finishAutoModeSession(guildId, channel, row, Date.now(), true).catch(err => {
+            console.error("Final AutoMode session recap failed:", err.message);
+        });
+    }
+
     const existing = activeGuilds.get(guildId);
 
     if (existing) {
@@ -306,8 +319,8 @@ async function stopAutoMode(guildId, options = {}) {
         [guildId]
     );
 
-    if (options.channel && options.reason) {
-        await options.channel.send({
+    if (channel && options.reason) {
+        await channel.send({
             embeds: [
                 new EmbedBuilder()
                     .setColor("Red")

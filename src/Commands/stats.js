@@ -61,7 +61,7 @@ module.exports = {
 
             if (!club) {
                 return interaction.editReply(
-                    "❌ No club linked. Use /linkclub"
+                    "❌ No club linked. Use /club server add"
                 );
             }
 

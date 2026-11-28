@@ -208,7 +208,7 @@ async function answerClubMatchQuestion(guildId, question) {
         );
 
     if (!club) {
-        return "No club is linked yet. Use `/linkclub` first, then I can answer latest-match questions.";
+        return "No club is linked yet. Use `/club server add` first, then I can answer latest-match questions.";
     }
 
     const [matches, linkedRows] =

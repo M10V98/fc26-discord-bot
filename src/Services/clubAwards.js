@@ -14,6 +14,9 @@ function mondayStart(value = Date.now()) {
     if (date.getTime() > value) date.setUTCDate(date.getUTCDate() - 7);
     return date.getTime();
 }
+function previousWeekStart(value = Date.now()) {
+    return mondayStart(value) - WEEK;
+}
 function positionGroup(value) {
     const pos = String(value || "").toUpperCase();
     if (/GK|KEEP/.test(pos)) return "GK";
@@ -118,4 +121,4 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
     return { start, end, totalMatches: archived.length, eligibleCount: qualified.length, mvp, categories, team, substitutes, qualified };
 }
 
-module.exports = { getWeeklyAwards, mondayStart, positionGroup, scoreRow };
+module.exports = { getWeeklyAwards, mondayStart, previousWeekStart, positionGroup, scoreRow };

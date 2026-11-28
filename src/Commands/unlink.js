@@ -54,6 +54,7 @@ async function unlinkClub(interaction, clubId) {
 }
 
 module.exports = {
+    hidden: true,
     data: new SlashCommandBuilder()
         .setName("unlink")
         .setDescription("Choose one EA club to unlink from this server"),

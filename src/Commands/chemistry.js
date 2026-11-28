@@ -103,7 +103,7 @@ module.exports = {
                 await getLinkedClubs(interaction.guild.id);
 
             if (!clubs.length) {
-                return interaction.editReply("No club linked. Use /linkclub first.");
+                return interaction.editReply("No club linked. Use /club server add first.");
             }
 
             const defaultClub =

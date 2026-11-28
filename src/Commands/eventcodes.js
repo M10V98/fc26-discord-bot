@@ -96,6 +96,7 @@ function playerLine(player) {
 }
 
 module.exports = {
+    hidden: true,
     data: new SlashCommandBuilder()
         .setName("eventcodes")
         .setDescription("Debug EA match event aggregate codes")
@@ -143,7 +144,7 @@ module.exports = {
 
             if (!club) {
                 return interaction.editReply(
-                    "No club linked. Use /linkclub first."
+                    "No club linked. Use /club server add first."
                 );
             }
 

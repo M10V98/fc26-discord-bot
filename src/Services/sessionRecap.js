@@ -83,7 +83,8 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
         const row = [p.apps, p.pi.toFixed(1), p.avgRating.toFixed(1), p.goals, p.assists, p.shots, p.passAttempts ? `${Math.round(p.passes / p.passAttempts * 100)}%` : "—", `${p.tackles}/${p.tackleAttempts}`, p.interceptions, p.saves];
         row.forEach((v, j) => lines.push(text(headers[j][1], y, v, 18, j === 1 ? "#ffcf52" : j === 2 ? "#29c9ff" : "#eef3fb", 750, "middle")));
     });
-    lines.push(text(960, 1060, "PROCLUBS ONE  ·  SESSION PERFORMANCE", 25, "#d5e0f1", 800, "middle"));
+    const brand = String(process.env.BOT_BRAND || "FC VALENZA").toUpperCase();
+    lines.push(text(960, 1060, `${brand}  ·  SESSION RECAP`, 25, "#d5e0f1", 800, "middle"));
     const svg = Buffer.from(`<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg"><style>text{font-family:Arial,'DejaVu Sans',sans-serif;letter-spacing:.4px}</style><rect width="100%" height="100%" fill="#06111f"/>${lines.join("")}</svg>`);
     const template = path.join(__dirname, "../assets/automode-infographic.png");
     return sharp(template).resize(W, H, { fit: "cover" }).blur(5).modulate({ brightness: 0.44, saturation: 0.8 }).composite([{ input: svg }]).png().toBuffer();

@@ -108,7 +108,7 @@ module.exports = {
             if (result?.status === "no_club") {
                 await interaction.followUp({
                     content:
-                        "AutoMode is on, but I could not post a result because no club is linked for this server. Use `/linkclub` first.",
+                        "AutoMode is on, but I could not post a result because no club is linked for this server. Use `/club server add` first.",
                     ephemeral: true
                 });
             }

@@ -39,9 +39,11 @@ process.env.FONTCONFIG_PATH =
 const sharp = require("sharp");
 
 const archetypes = require("../Utils/archetypes");
+const { FOOTER } = require("../Utils/embedStyle");
 
 const {
-    buildCrestUrl
+    buildCrestUrl,
+    getCrestUrl
 } = require("./crests");
 const {
     saves: saveCount
@@ -58,7 +60,7 @@ const TEMPLATE_PATH = path.join(
 
 const WIDTH = 1920;
 const HEIGHT = 1080;
-const BADGE_SIZE = 84;
+const BADGE_SIZE = 128;
 
 let fontCss;
 
@@ -238,6 +240,7 @@ function buildRows(players) {
 
             return {
                 name: player.playername || "Player",
+                motm: player.mom === "1",
                 badges: badges.join(" "),
                 position:
                     `${titleCase(player.pos || "Player")} ` +
@@ -246,6 +249,8 @@ function buildRows(players) {
                 goals: player.goals || "0",
                 shots: player.shots || "0",
                 assists: player.assists || "0",
+                keypasses: player.keypasses || player.keyPasses || "0",
+                passAccuracy: percent(player.passesmade, player.passattempts),
                 secondAssists: String(player.secondassists || player.secondAssists || 0),
                 passes,
                 tackles,
@@ -284,160 +289,129 @@ function rowText(x, y, value, width, options = {}) {
     );
 }
 
-function buildSvg(match, ourClubId, home, away) {
-
-    const players =
-        match.players?.[ourClubId] || {};
-    const opponentId =
-        String(home.clubId) === String(ourClubId)
-            ? String(away.clubId)
-            : String(home.clubId);
-    const opponentPlayers =
-        match.players?.[opponentId] || {};
-
-    const hiddenStatsAvailable =
-        hasAnyEventAggregateData(players);
+function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
+    const homeId = String(home.clubId);
+    const awayId = String(away.clubId);
+    const homePlayers = match.players?.[homeId] || {};
+    const awayPlayers = match.players?.[awayId] || {};
+    const players = match.players?.[String(ourClubId)] || {};
     const rows = buildRows(players);
+    const mvp = rows.find(row => row.motm) || rows[0] || null;
     const minutes = getMinutesPlayed(players);
-    const trackedCount = Object.keys(players).length;
-    const opponentCount = Object.keys(opponentPlayers).length;
-
     const homeName = home.details?.name || "Home";
     const awayName = away.details?.name || "Away";
-
-    const trackedClub =
-        String(home.clubId) === String(ourClubId)
-            ? home
-            : away;
-
-    const trackedName =
-        trackedClub.details?.name || "Club";
-    const opponentClub =
-        String(home.clubId) === String(ourClubId)
-            ? away
-            : home;
-    const opponentName =
-        opponentClub.details?.name || "Opponent";
-
-    const matchType =
-        match.clubs?.[ourClubId]?.matchType ||
-        home.matchType ||
-        "Match";
-
-    const meta = [
-        formatMatchType(matchType),
-        formatDate(match.timestamp),
-        minutes ? `${minutes} minutes played` : null
-    ].filter(Boolean).join(" \u2022 ");
-
-    const playerNote =
-        `${trackedName} had ${trackedCount} tracked player${trackedCount === 1 ? "" : "s"}` +
-        ` \u2022 ${opponentName} had ${opponentCount} player${opponentCount === 1 ? "" : "s"}`;
-
-    const columns =
-        hiddenStatsAvailable
-            ? [
-                ["Player", 120, 300],
-                ["Position", 360, 230],
-                ["MR", 650, 70],
-                ["GLS", 740, 70],
-                ["SHT", 820, 70],
-                ["AST", 910, 70],
-                ["2AST", 995, 70],
-                ["PAS", 1080, 150],
-                ["TKL", 1260, 150],
-                ["DRI", 1440, 70],
-                ["INT", 1520, 70],
-                ["SVS", 1600, 70]
-            ]
-            : [
-                ["Player", 120, 300],
-                ["Position", 360, 230],
-                ["MR", 650, 70],
-                ["GLS", 760, 70],
-                ["SHT", 860, 70],
-                ["AST", 960, 70],
-                ["PAS", 1080, 150],
-                ["TKL", 1280, 150],
-                ["SVS", 1500, 70]
-            ];
-
-    const outcomeColor = Number(home.goals) > Number(away.goals) ? "#29c9ff" : Number(home.goals) < Number(away.goals) ? "#ff5474" : "#cbd5e1";
+    const matchType = match.clubs?.[String(ourClubId)]?.matchType || home.matchType || "Match";
+    const outcomeColor = Number(home.goals) > Number(away.goals) ? "#21df9a" : Number(home.goals) < Number(away.goals) ? "#ff5474" : "#c7d5ee";
+    const roleOf = value => {
+        const pos = String(value || "").toUpperCase();
+        if (/GK|KEEP/.test(pos)) return "GK";
+        if (/CB|LB|RB|LWB|RWB|DEF/.test(pos)) return "DEF";
+        if (/CDM|CM|CAM|LM|RM|MID|MDF/.test(pos)) return "MDF";
+        if (/ST|CF|LW|RW|ATT|FOR/.test(pos)) return "ATT";
+        return "MDF";
+    };
+    const totals = roster => {
+        const result = { shots: 0, passes: 0, passAttempts: 0, dribbles: 0, possession: 0, tackles: 0, interceptions: 0, blocks: 0, saves: 0 };
+        for (const raw of Object.values(roster)) {
+            const p = enrichPlayerStats(raw);
+            result.shots += toNumber(p.shots);
+            result.passes += toNumber(p.passesmade);
+            result.passAttempts += toNumber(p.passattempts);
+            result.dribbles += toNumber(p.dribbles);
+            result.possession += toNumber(p.possessionwon || p.possessionswon || p.posswon);
+            result.tackles += toNumber(p.tacklesmade);
+            result.interceptions += toNumber(p.interceptions);
+            result.blocks += toNumber(p.blocks);
+            result.saves += toNumber(saveCount(p));
+        }
+        result.accuracy = result.passAttempts ? Math.round(result.passes / result.passAttempts * 1000) / 10 : 0;
+        return result;
+    };
+    const homeStats = totals(homePlayers);
+    const awayStats = totals(awayPlayers);
+    const stats = [["SHOTS", homeStats.shots, awayStats.shots], ["PASSES", homeStats.passes, awayStats.passes], ["PASS ACCURACY", `${homeStats.accuracy}%`, `${awayStats.accuracy}%`], ["DRIBBLES", homeStats.dribbles, awayStats.dribbles], ["POSSESSION WON", homeStats.possession, awayStats.possession], ["TACKLES", homeStats.tackles, awayStats.tackles], ["INTERCEPTIONS", homeStats.interceptions, awayStats.interceptions], ["BLOCKS", homeStats.blocks, awayStats.blocks], ["SAVES", homeStats.saves, awayStats.saves]];
+    const positions = ["ATT", "MDF", "DEF", "GK"];
+    const colors = { ATT: "#ff5474", MDF: "#21df9a", DEF: "#5591ff", GK: "#a58bff" };
+    const grouped = positions.map(group => ({ group, rows: rows.filter(row => roleOf(row.position) === group) })).filter(group => group.rows.length);
     const header = [
-        `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(3,10,22,0.50)"/>`,
-        `<rect y="0" width="${WIDTH}" height="244" fill="rgba(5,12,25,0.82)"/>`,
-        `<rect y="0" width="${WIDTH}" height="9" fill="#28c9ff"/>`,
-        `<rect x="92" y="248" width="1736" height="64" rx="8" fill="rgba(5,12,25,0.88)" stroke="rgba(40,201,255,0.72)" stroke-width="2"/>`,
-        `<rect x="92" y="248" width="1736" height="6" rx="3" fill="${outcomeColor}"/>`,
-        `<rect x="92" y="830" width="1736" height="250" fill="rgba(5,12,25,0.72)"/>`,
-        text(680, 142, homeName, { size: 48, weight: 800, anchor: "end" }),
-        text(845, 142, `(${home.goals || 0})`, { size: 38, weight: 800, anchor: "middle" }),
-        text(960, 142, "vs", { size: 36, weight: 800, anchor: "middle" }),
-        text(1075, 142, `(${away.goals || 0})`, { size: 38, weight: 800, anchor: "middle" }),
-        text(1240, 142, awayName, { size: 48, weight: 800 }),
-        // Badge placeholders are drawn underneath - actual crests composited later.
-        `<circle cx="755" cy="126" r="46" fill="rgba(5,12,25,0.86)" stroke="#29c9ff" stroke-width="4"/>`,
-        text(755, 140, getInitials(homeName), { size: 28, weight: 900, anchor: "middle", fill: "#29c9ff" }),
-        `<circle cx="1165" cy="126" r="46" fill="rgba(5,12,25,0.86)" stroke="#8ea8ff" stroke-width="4"/>`,
-        text(1165, 140, getInitials(awayName), { size: 28, weight: 900, anchor: "middle", fill: "#8ea8ff" }),
-        text(960, 184, meta, { size: 24, weight: 700, anchor: "middle" }),
-        text(960, 214, playerNote, { size: 21, weight: 500, anchor: "middle", opacity: 0.86 }),
-        ...columns.map(([label, x]) =>
-            text(x, 286, label, { size: 24, weight: 900, fill: "#c7d5ee" })
-        )
+        `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(2,8,18,.35)"/>`,
+        `<rect x="0" y="0" width="${WIDTH}" height="9" fill="#29c9ff"/>`,
+        `<rect x="55" y="330" width="590" height="670" rx="12" fill="rgba(4,12,25,.9)" stroke="#29c9ff" stroke-opacity=".6" stroke-width="2"/>`,
+        `<rect x="665" y="330" width="1200" height="670" rx="12" fill="rgba(4,12,25,.9)" stroke="#29c9ff" stroke-opacity=".6" stroke-width="2"/>`,
+        `<rect x="55" y="330" width="590" height="7" fill="#29c9ff"/>`, `<rect x="665" y="330" width="1200" height="7" fill="#29c9ff"/>`,
+        text(960, 53, `${formatMatchType(matchType).toUpperCase()}  ·  MATCH REPORT`, { size: 29, weight: 900, anchor: "middle", fill: "#d8e8fa" }),
+        text(960, 88, `${formatDate(match.timestamp)}  ·  ${minutes ? `${minutes} MIN` : "FULL TIME"}  ·  ${home.details?.stadName || away.details?.stadName || "CLUB STADIUM"}`, { size: 21, weight: 750, anchor: "middle", fill: "#afc1d6" }),
+        text(630, 193, homeName, { size: 46, weight: 900, anchor: "end" }),
+        text(1290, 193, awayName, { size: 46, weight: 900 }),
+        `<circle cx="220" cy="175" r="70" fill="rgba(3,12,25,.55)" stroke="#21df9a" stroke-opacity=".8" stroke-width="3"/>`,
+        `<circle cx="1700" cy="175" r="70" fill="rgba(3,12,25,.55)" stroke="#5591ff" stroke-opacity=".8" stroke-width="3"/>`,
+        !badgeStatus.home ? text(220, 187, getInitials(homeName), { size: 34, weight: 950, anchor: "middle", fill: "#21df9a" }) : "",
+        !badgeStatus.away ? text(1700, 187, getInitials(awayName), { size: 34, weight: 950, anchor: "middle", fill: "#8fb2ff" }) : "",
+        text(790, 209, String(home.goals || 0), { size: 112, weight: 950, anchor: "middle" }),
+        text(960, 203, "–", { size: 80, weight: 850, anchor: "middle", fill: "#29c9ff" }),
+        text(1130, 209, String(away.goals || 0), { size: 112, weight: 950, anchor: "middle" }),
+        `<rect x="810" y="232" width="300" height="45" rx="8" fill="${outcomeColor}"/>`,
+        text(960, 263, Number(home.goals) > Number(away.goals) ? "VICTORY" : Number(home.goals) < Number(away.goals) ? "DEFEAT" : "DRAW", { size: 25, weight: 950, anchor: "middle", fill: "#06111f" }),
+        text(350, 291, `${Object.keys(homePlayers).length} PLAYERS  ·  SR ${home.details?.skillRating || "—"}`, { size: 18, weight: 800, anchor: "middle", fill: "#21df9a" }),
+        text(1570, 291, `${Object.keys(awayPlayers).length} PLAYERS  ·  SR ${away.details?.skillRating || "—"}`, { size: 18, weight: 800, anchor: "middle", fill: "#a9bbd4" }),
+        text(85, 386, "TEAM STATS", { size: 34, weight: 950 }),
+        `<circle cx="360" cy="375" r="7" fill="#21df9a"/>`, text(377, 383, truncate(homeName, 14), { size: 14, weight: 800, fill: "#dce7f5" }),
+        `<circle cx="520" cy="375" r="7" fill="#c9d2df"/>`, text(537, 383, truncate(awayName, 12), { size: 14, weight: 800, fill: "#dce7f5" }),
+        text(700, 386, "PLAYER PERFORMANCE", { size: 34, weight: 950 })
     ];
-
-    const body = rows.flatMap((row, index) => {
-
-        const y = 352 + (index * 48);
-        const bg =
-            index % 2 === 0
-                ? `<rect x="92" y="${y - 34}" width="1736" height="46" fill="rgba(5,12,25,0.72)"/>`
-                : `<rect x="92" y="${y - 34}" width="1736" height="46" fill="rgba(18,31,51,0.56)"/>`;
-
-        const visibleStats =
-            hiddenStatsAvailable
-                ? [
-                    text(670, y, row.rating, { size: 19, weight: 650, anchor: "middle" }),
-                    text(760, y, row.goals, { size: 19, weight: 650, anchor: "middle" }),
-                    text(840, y, row.shots, { size: 19, weight: 650, anchor: "middle" }),
-                    text(930, y, row.assists, { size: 19, weight: 650, anchor: "middle" }),
-                    text(1015, y, row.secondAssists, { size: 19, weight: 650, anchor: "middle" }),
-                    rowText(1080, y, row.passes, 14, { size: 19, weight: 650 }),
-                    rowText(1260, y, row.tackles, 14, { size: 19, weight: 650 }),
-                    text(1460, y, row.dribbles, { size: 19, weight: 650, anchor: "middle" }),
-                    text(1540, y, row.interceptions, { size: 19, weight: 650, anchor: "middle" }),
-                    text(1620, y, row.saves, { size: 19, weight: 650, anchor: "middle" })
-                ]
-                : [
-                    text(670, y, row.rating, { size: 19, weight: 650, anchor: "middle" }),
-                    text(780, y, row.goals, { size: 19, weight: 650, anchor: "middle" }),
-                    text(880, y, row.shots, { size: 19, weight: 650, anchor: "middle" }),
-                    text(980, y, row.assists, { size: 19, weight: 650, anchor: "middle" }),
-                    rowText(1080, y, row.passes, 14, { size: 19, weight: 650 }),
-                    rowText(1280, y, row.tackles, 14, { size: 19, weight: 650 }),
-                    text(1520, y, row.saves, { size: 19, weight: 650, anchor: "middle" })
-                ];
-
+    const statLines = stats.flatMap(([label, leftValue, rightValue], index) => {
+        const y = 444 + index * 59;
+        const max = Math.max(Number(String(leftValue).replace(/[^\d.]/g, "")) || 0, Number(String(rightValue).replace(/[^\d.]/g, "")) || 0, 1);
+        const leftRatio = (Number(String(leftValue).replace(/[^\d.]/g, "")) || 0) / max;
+        const rightRatio = (Number(String(rightValue).replace(/[^\d.]/g, "")) || 0) / max;
         return [
-            bg,
-            rowText(120, y, `${row.name} ${row.badges}`.trim(), 24, { size: 19, weight: 650 }),
-            rowText(360, y, row.position, 22, { size: 19 }),
-            ...visibleStats
+            `<line x1="78" y1="${y + 31}" x2="622" y2="${y + 31}" stroke="rgba(54,190,239,.35)" stroke-width="2"/>`,
+            text(82, y + 18, String(leftValue), { size: 24, weight: 900, fill: "#21df9a" }),
+            text(350, y - 12, label, { size: 15, weight: 850, anchor: "middle", fill: "#becbe0" }),
+            text(617, y + 18, String(rightValue), { size: 24, weight: 900, anchor: "end" }),
+            `<rect x="166" y="${y + 8}" width="160" height="8" rx="4" fill="#111b2b"/>`,
+            `<rect x="166" y="${y + 8}" width="${Math.max(2, 160 * leftRatio)}" height="8" rx="4" fill="#21df9a"/>`,
+            `<rect x="394" y="${y + 8}" width="160" height="8" rx="4" fill="#111b2b"/>`,
+            `<rect x="394" y="${y + 8}" width="${Math.max(2, 160 * rightRatio)}" height="8" rx="4" fill="#c9d2df"/>`
         ];
     });
-
+    const tableHeaders = [["PLAYER", 724, "start"], ["POS", 1007, "middle"], ["G", 1084, "middle"], ["A", 1142, "middle"], ["SHT", 1210, "middle"], ["KP", 1278, "middle"], ["PASS", 1370, "middle"], ["PASS%", 1464, "middle"], ["TKL", 1545, "middle"], ["INT", 1622, "middle"], ["SAV", 1694, "middle"], ["RTG", 1790, "middle"]];
+    const table = [
+        ...tableHeaders.map(([label, x, anchor]) => text(x, 421, label, { size: 17, weight: 900, anchor, fill: "#c7d5e7" })),
+        `<line x1="690" y1="434" x2="1840" y2="434" stroke="#3a5167" stroke-width="2"/>`
+    ];
+    let rowY = 460;
+    for (const section of grouped) {
+        const c = colors[section.group];
+        table.push(`<rect x="680" y="${rowY - 23}" width="1170" height="27" rx="5" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="2"/>`, text(698, rowY - 3, ({ ATT: "ATTACKERS", MDF: "MIDFIELDERS", DEF: "DEFENDERS", GK: "GOALKEEPERS" })[section.group], { size: 17, weight: 950, fill: c }));
+        rowY += 29;
+        for (const [index, row] of section.rows.entries()) {
+            if (rowY > 915) break;
+            const active = row.motm || row === mvp;
+            table.push(`<rect x="680" y="${rowY - 22}" width="1170" height="27" fill="${active ? "rgba(255,207,82,.16)" : index % 2 ? "rgba(13,27,44,.76)" : "rgba(3,10,20,.65)"}" ${active ? 'stroke="#ffcf52" stroke-width="2"' : ""}/>`);
+            table.push(`<rect x="696" y="${rowY - 17}" width="48" height="20" rx="5" fill="${c}"/>`, text(720, rowY - 2, section.group, { size: 12, weight: 950, anchor: "middle", fill: "#07101c" }));
+            table.push(rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 22, { size: 16, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }));
+            const values = [row.goals, row.assists, row.shots, row.keypasses, row.passes, `${row.passAccuracy}%`, row.tackles, row.interceptions, row.saves, row.rating];
+            const xs = [1084, 1142, 1210, 1278, 1370, 1464, 1545, 1622, 1694, 1790];
+            values.forEach((value, i) => table.push(text(xs[i], rowY, String(value), { size: 15, weight: i === 9 ? 900 : 750, anchor: "middle", fill: i === 9 ? (active ? "#ffcf52" : "#8bdcff") : "#f3f6fb" })));
+            rowY += 34;
+        }
+    }
+    if (mvp) {
+        table.push(text(700, 974, `★ MATCH MVP  ${mvp.name}  ·  ${mvp.rating} RTG  ·  ${mvp.goals} G  ·  ${mvp.assists} A`, { size: 19, weight: 900, fill: "#ffcf52" }));
+    }
+    const brand = String(process.env.BOT_BRAND || "FC VALENZA").toUpperCase();
     const footer = [
-        `<rect x="0" y="1040" width="${WIDTH}" height="40" fill="rgba(5,12,25,0.8)"/>`,
-        text(22, 1058, "PROCLUBS ONE", { size: 27, weight: 800, opacity: 0.94, fill: "#c7d5ee" }),
-        text(260, 1058, "MATCH CENTRE", { size: 24, weight: 650, fill: "#29c9ff" })
+        `<rect x="0" y="1030" width="${WIDTH}" height="50" fill="rgba(5,12,25,.88)"/>`,
+        text(960, 1064, `${brand}  ·  MATCHDAY`, { size: 24, weight: 900, anchor: "middle", fill: "#d5e0f1" })
     ];
 
     return Buffer.from(
         `<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">` +
         `<style>${getFontCss()}</style>` +
         header.join("") +
-        body.join("") +
+        statLines.join("") +
+        table.join("") +
         footer.join("") +
         "</svg>"
     );
@@ -445,7 +419,9 @@ function buildSvg(match, ourClubId, home, away) {
 
 async function fetchBadgeInput(crestAssetId, left, top) {
 
-    const url = buildCrestUrl(crestAssetId);
+    const url = /^https?:\/\//i.test(String(crestAssetId || ""))
+        ? String(crestAssetId)
+        : buildCrestUrl(crestAssetId);
 
     if (!url) {
         return null;
@@ -478,27 +454,13 @@ async function fetchBadgeInput(crestAssetId, left, top) {
         const raw =
             Buffer.from(arrayBuffer);
 
-        const mask =
-            Buffer.from(
-                `<svg width="${BADGE_SIZE}" height="${BADGE_SIZE}" xmlns="http://www.w3.org/2000/svg">` +
-                `<circle cx="${BADGE_SIZE / 2}" cy="${BADGE_SIZE / 2}" r="${(BADGE_SIZE / 2) - 1}" fill="#ffffff"/>` +
-                "</svg>"
-            );
-
-        const circleBadge =
-            await sharp(raw)
-                .resize(BADGE_SIZE, BADGE_SIZE, { fit: "cover" })
-                .composite([
-                    {
-                        input: mask,
-                        blend: "dest-in"
-                    }
-                ])
-                .png()
-                .toBuffer();
+        const badge = await sharp(raw)
+            .resize(BADGE_SIZE, BADGE_SIZE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            .png()
+            .toBuffer();
 
         return {
-            input: circleBadge,
+            input: badge,
             left,
             top
         };
@@ -534,31 +496,31 @@ async function generateMatchInfographic(match, ourClubId) {
         ...clubsObj[oppId]
     };
 
-    const overlay =
-        buildSvg(match, ourId, home, away);
-
-    const homeCrest = home.details?.customKit?.crestAssetId;
-    const awayCrest = away.details?.customKit?.crestAssetId;
+    const [homeCrest, awayCrest] = await Promise.all([
+        home.details?.customKit?.crestAssetId || getCrestUrl(home.clubId).catch(() => null),
+        away.details?.customKit?.crestAssetId || getCrestUrl(away.clubId).catch(() => null)
+    ]);
 
     const badgeInputs =
         (await Promise.all([
-            fetchBadgeInput(
-                homeCrest,
-                755 - Math.floor(BADGE_SIZE / 2),
-                126 - Math.floor(BADGE_SIZE / 2)
-            ),
+            fetchBadgeInput(homeCrest, 220 - Math.floor(BADGE_SIZE / 2), 175 - Math.floor(BADGE_SIZE / 2)),
             fetchBadgeInput(
                 awayCrest,
-                1165 - Math.floor(BADGE_SIZE / 2),
-                126 - Math.floor(BADGE_SIZE / 2)
+                1700 - Math.floor(BADGE_SIZE / 2),
+                175 - Math.floor(BADGE_SIZE / 2)
             )
         ]))
             .filter(Boolean);
 
+    const overlay = buildSvg(match, ourId, home, away, {
+        home: badgeInputs.some(item => item.left === 220 - Math.floor(BADGE_SIZE / 2)),
+        away: badgeInputs.some(item => item.left === 1700 - Math.floor(BADGE_SIZE / 2))
+    });
+
     return sharp(TEMPLATE_PATH)
         .resize(WIDTH, HEIGHT, { fit: "cover" })
-        .blur(5)
-        .modulate({ brightness: 0.58, saturation: 0.88 })
+        .blur(2)
+        .modulate({ brightness: 0.68, saturation: 0.92 })
         .composite([
             {
                 input: overlay,

@@ -4,150 +4,58 @@ const {
     PermissionFlagsBits
 } = require("discord.js");
 
-const {
-    FOOTER,
-    infoBlock
-} = require("../Utils/embedStyle");
+const { FOOTER, infoBlock } = require("../Utils/embedStyle");
 const { canUseAdminCommands } = require("../Utils/permissions");
 
 function hasPermission(interaction, permission) {
-    return Boolean(
-        interaction.memberPermissions?.has(permission)
-    );
-}
-
-function addSection(lines, title, entries) {
-    const visible =
-        entries.filter(Boolean);
-
-    if (!visible.length) {
-        return;
-    }
-
-    lines.push("", `**${title}**`, ...visible);
+    return Boolean(interaction.memberPermissions?.has(permission));
 }
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName("help")
-        .setDescription("Show how to use the bot"),
+        .setDescription("Show the bot's main commands"),
 
     async execute(interaction) {
-        const isAdmin = canUseAdminCommands(interaction);
-        const canModerate =
-            isAdmin ||
-            hasPermission(
-                interaction,
-                PermissionFlagsBits.ModerateMembers
-            );
-        const description = [
+        const isManager = canUseAdminCommands(interaction);
+        const canModerate = isManager || hasPermission(interaction, PermissionFlagsBits.ModerateMembers);
+        const lines = [
             infoBlock([
-                isAdmin
-                    ? "Link an EA club, claim your player, then use the stat commands to track your squad."
-                    : "Claim your player, then use the stat commands to track your profile and squad.",
-                "League and playoff data stays separate from competitive friendly data."
-            ])
-        ];
+                isManager
+                    ? "Link your EA club, claim your player, then use the commands below to track your squad."
+                    : "Claim your player to see your profile and club stats.",
+                "League and playoff stats stay separate from competitive friendly stats."
+            ]),
+            "",
+            "**Matches & awards**",
+            "`/matches` shows recent results and match graphics. `/automode` posts live results and a recap when the session ends.",
+            "`/sessionrecap` makes a recap on demand. `/awards` shows the last completed week; `/potn` sends a friendly-session nomination to managers.",
+            "",
+            "**Players & club stats**",
+            "`/stats`, `/members`, `/fixtures`, `/top`, `/ratings`, `/leaderboard`, and `/in-form` cover club results, squad stats, and form.",
+            "`/player` has achievements, form, and player comparisons. `/playerstats` and `/career` show player records.",
+            "`/competitive` opens friendly-only match, player, rating, and form stats. `/claim` and `/unclaim` link or unlink your player.",
+            "",
+            "**Football help**",
+            "`/coach` gives tactical advice or reviews recent matches. `/ask` answers general football questions.",
+            "",
+            "**Sessions & community**",
+            "`/schedule` manages team sessions and RSVPs. `/poll`, `/quiz`, `/inform`, and `/staff` support the community.",
+            isManager ? "" : null,
+            isManager ? "**Manager tools**" : null,
+            isManager ? "`/club` manages linked clubs. `/settings` configures bot channels. `/syncstats` updates match history." : null,
+            isManager ? "`/mod` manages moderation. `/knowledge` reviews club knowledge shared with the football assistant." : null,
+            canModerate ? "" : null,
+            canModerate ? "**Moderation**" : null,
+            canModerate ? "Use `/mod` to warn, timeout, or ban members and review infractions." : null
+        ].filter(value => value !== null);
 
-        addSection(
-            description,
-            "Setup",
-            [
-                isAdmin && "`/linkclub` links this Discord server to your EA ClubID.",
-                isAdmin && "You can find your ClubID on the EA Clubs Ranking website.",
-                "`/claim` connects your Discord account to your Pro Clubs player.",
-                "`/unclaim` removes your player claim.",
-                isAdmin && "`/unlink` disconnects this server from the linked club.",
-                isAdmin && "`/settings` sets server defaults for commands with choices.",
-                isAdmin && "`/settings channel` sets manager approval and Player of the Night channels."
-            ]
-        );
+        const embed = new EmbedBuilder()
+            .setColor("#27c3f3")
+            .setTitle("FC Valenza Bot · Help")
+            .setDescription(lines.join("\n"))
+            .setFooter(FOOTER);
 
-        addSection(
-            description,
-            "Club Stats",
-            [
-                "`/stats` shows club record, goals, streaks, and recent form.",
-                "`/members` shows current club members.",
-                "`/matches` shows recent matches.",
-                "`/fixtures` shows upcoming fixtures when available.",
-                "`/playerstats` shows a player profile.",
-                "`/career` shows career stats for a claimed player.",
-                "`/ratings`, `/top`, `/leaderboard`, `/in-form` show leaderboards and form.",
-                "`/player achievements` shows your milestones, or add `user` for someone else.",
-                "`/player form` shows recent form plus stats from the selected 5/10-match window.",
-                "`/player compare` compares goals, assists, average rating, and win rate.",
-                "`/chemistry` shows two-player record, average rating, and Chemistry Score."
-            ]
-        );
-
-        addSection(
-            description,
-            "Competitive Friendly Stats",
-            [
-                "`/compmatches`, `/compplayerstats`, `/compratings`, `/comptop`, `/compin-form`, `/compstats` use Friendly Match data only.",
-                "Friendly matches are stored locally from the server tracking start point, so competitive data stays separate from league and playoff stats."
-            ]
-        );
-
-        addSection(
-            description,
-            "XP, Profiles & Automation",
-            [
-                "`/profile` shows your tracked XP profile.",
-                "`/xptracking` explains where your tracked XP came from.",
-                "`/automode` posts new matches, archives match data, and shares a session recap after play ends.",
-                "`/awards` shows this week's club MVP, position awards, and Team of the Week.",
-                isAdmin && "`/syncstats` backfills League, Playoff, and Friendly match history from EA manually.",
-                isAdmin && "`/resetstats` can reset XP only or reset all tracked server stats after confirmation.",
-                "Friendly matches also feed the competitive commands.",
-                "`/quiz start` starts a continuous 30-second football quiz for the whole server.",
-                "`/quiz leaderboard` shows the server quiz table."
-            ]
-        );
-
-        addSection(
-            description,
-            "Community",
-            [
-                "`/poll create` creates a poll directly; `/poll guided` offers a phone-friendly form.",
-                "`/ask` asks the football assistant a question.",
-                "`/coach` gives a football coaching answer or evidence-led review of recent club matches; add two players to compare them.",
-                "`/teach` teaches the assistant a fact or submits it for admin approval.",
-                isAdmin && "`/knowledge pending`, `/knowledge approve`, `/knowledge reject`, and `/knowledge remove` manage learned knowledge.",
-                "`/inform` posts an in-form style player update.",
-                "`/staff` shows staff information."
-            ]
-        );
-
-        addSection(
-            description,
-            "Sessions",
-            [
-                isAdmin && "`/schedule session` creates a role-backed RSVP post with load-up and kick-off times. Players choose Can Play, Cannot Play, or Maybe.",
-                isAdmin && "`/schedule guided` opens the same setup as a phone-friendly form.",
-                isAdmin && "The session role is assigned to Can Play users and deleted after the event."
-            ]
-        );
-
-        addSection(
-            description,
-            "Moderation",
-            [
-                canModerate && "`/mod warn @user`, `/mod infractions @user`, `/mod timeout @user`, and `/mod ban @user` help staff manage the server.",
-                canModerate && "Three warnings trigger an auto-escalation flag for staff review."
-            ]
-        );
-
-        const embed =
-            new EmbedBuilder()
-                .setColor("#ffffff")
-                .setTitle("OurProClub.app Help")
-                .setDescription(description.join("\n"))
-                .setFooter(FOOTER);
-
-        await interaction.reply({
-            embeds: [embed]
-        });
+        await interaction.reply({ embeds: [embed] });
     }
 };

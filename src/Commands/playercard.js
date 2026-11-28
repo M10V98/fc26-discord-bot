@@ -144,7 +144,7 @@ module.exports = {
     async execute(interaction) {
         await interaction.deferReply();
         const club = await db.get("SELECT * FROM clubs WHERE guild_id = ?", [interaction.guild.id]);
-        if (!club) return interaction.editReply("No club linked. Use /linkclub first.");
+        if (!club) return interaction.editReply("No club linked. Use /club server add first.");
         const user = interaction.options.getUser("user");
         const linked = await db.get("SELECT * FROM linked_players WHERE guild_id = ? AND discord_id = ?", [interaction.guild.id, user?.id || interaction.user.id]);
         const requested = interaction.options.getString("player") || linked?.player_name;

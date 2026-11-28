@@ -330,7 +330,7 @@ module.exports = {
                     await getClub(interaction);
 
                 if (!club) {
-                    return privateReply(interaction, "No club linked. Use /linkclub first.");
+                    return privateReply(interaction, "No club linked. Use /club server add first.");
                 }
 
                 const linked =
@@ -417,7 +417,7 @@ module.exports = {
                     await getClub(interaction);
 
                 if (!club) {
-                    return privateReply(interaction, "No club linked. Use /linkclub first.");
+                    return privateReply(interaction, "No club linked. Use /club server add first.");
                 }
 
                 const first =

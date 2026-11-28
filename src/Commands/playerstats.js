@@ -99,7 +99,7 @@ module.exports = {
             if (!club) {
                 return privateReply(
                     interaction,
-                    "No club linked. Use /linkclub first."
+                    "No club linked. Use /club server add first."
                 );
             }
 

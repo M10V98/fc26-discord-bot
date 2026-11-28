@@ -41,6 +41,7 @@ async function linkById(interaction, clubId) {
 }
 
 module.exports = {
+    hidden: true,
     data: new SlashCommandBuilder()
         .setName("linkclub")
         .setDescription("Link your EA club. Find your ClubID on the EA Clubs Ranking website.")

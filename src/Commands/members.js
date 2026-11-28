@@ -97,7 +97,7 @@ async function buildMembersPage(interaction, page = 0) {
 
     if (!club) {
         return {
-            error: "No club linked. Use /linkclub first."
+            error: "No club linked. Use /club server add first."
         };
     }
 

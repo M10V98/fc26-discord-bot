@@ -85,7 +85,7 @@ async function getCrestUrl(clubId) {
 
     const url = buildCrestUrl(crestAssetId);
 
-    memo.set(key, url);
+    if (url) memo.set(key, url);
 
     return url;
 }

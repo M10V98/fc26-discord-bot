@@ -5,6 +5,8 @@ const {
 
 const eaApi = require("../Services/eaApi");
 const db = require("../Utils/db");
+const { generateMatchInfographic } = require("../Services/matchInfographic");
+const { AttachmentBuilder } = require("discord.js");
 
 const {
     getCrestUrl
@@ -97,7 +99,7 @@ module.exports = {
 
             if (!club) {
                 return interaction.editReply(
-                    "No club linked. Use /linkclub first."
+                    "No club linked. Use /club server add first."
                 );
             }
 
@@ -121,17 +123,24 @@ module.exports = {
             const linkedMaps =
                 buildLinkedMaps(linkedRows);
 
-            const description =
-                matches
-                    .map(match => lineForMatch(match, clubId, linkedMaps))
-                    .filter(Boolean)
-                    .join("\n\n");
+            const latest = matches[0];
+            let image = null;
+            try {
+                image = await generateMatchInfographic(latest, clubId);
+            } catch (err) {
+                console.error("matches infographic error:", err.message);
+            }
+            const description = matches
+                .slice(image ? 1 : 0)
+                .map(match => lineForMatch(match, clubId, linkedMaps))
+                .filter(Boolean)
+                .join("\n\n");
 
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
                     .setTitle(`Latest Matches for ${underline(clubNameValue)}`)
-                    .setDescription(description.slice(0, 4096))
+                    .setDescription((description || "The latest match graphic is attached above.").slice(0, 4096))
                     .setFooter(FOOTER);
 
             if (crestUrl) {
@@ -139,7 +148,8 @@ module.exports = {
             }
 
             await interaction.editReply({
-                embeds: [embed]
+                embeds: [embed],
+                files: image ? [new AttachmentBuilder(image, { name: `match-${latest.matchId}.png` })] : []
             });
         } catch (err) {
             console.error("matches error:", err);

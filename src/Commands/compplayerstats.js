@@ -94,7 +94,7 @@ module.exports = {
                 );
 
             if (!club) {
-                return privateReply(interaction, "No club linked. Use /linkclub first.");
+                return privateReply(interaction, "No club linked. Use /club server add first.");
             }
 
             const user =
