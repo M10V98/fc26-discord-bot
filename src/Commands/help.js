@@ -43,7 +43,7 @@ module.exports = {
             "`/schedule` manages team sessions and RSVPs. `/quiz`, `/inform`, and `/staff` support the community.",
             isManager ? "" : null,
             isManager ? "**Manager tools**" : null,
-            isManager ? "`/club` manages linked clubs. `/settings` configures bot channels. `/syncstats` updates match history." : null,
+            isManager ? "`/club` manages linked clubs. `/adminclaim` links a player for another member. `/settings` configures bot channels. `/syncstats` updates match history." : null,
             isManager ? "`/mod` manages moderation and staff actions." : null,
             canModerate ? "" : null,
             canModerate ? "**Moderation**" : null,

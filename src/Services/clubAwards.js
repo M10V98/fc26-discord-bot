@@ -6,7 +6,10 @@ const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
 const MIN_APPS = 3;
 
-function n(value) { return Number(value || 0); }
+function n(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
 function mondayStart(value = Date.now()) {
     const date = new Date(value);
     date.setUTCHours(7, 0, 0, 0);
@@ -26,22 +29,25 @@ function positionGroup(value) {
     return "MDF";
 }
 function scoreRow(row) {
-    const apps = row.apps;
-    const avg = apps ? row.rating / apps : 0;
-    const avgG = apps ? row.goals / apps : 0;
-    const avgA = apps ? row.assists / apps : 0;
-    const avgS = apps ? row.saves / apps : 0;
-    const avgT = apps ? row.tackles / apps : 0;
-    const avgI = apps ? row.interceptions / apps : 0;
-    const avgD = apps ? row.dribbles / apps : 0;
-    const passPct = row.passAttempts ? row.passes / row.passAttempts : 0;
+    const apps = Math.max(0, n(row.apps));
+    const perAppearance = key => apps ? n(row[key]) / apps : 0;
+    const avg = perAppearance("rating");
+    const avgG = perAppearance("goals");
+    const avgA = perAppearance("assists");
+    const avgS = perAppearance("saves");
+    const avgT = perAppearance("tackles");
+    const avgI = perAppearance("interceptions");
+    const avgD = perAppearance("dribbles");
+    const passAttempts = n(row.passAttempts);
+    const passPct = passAttempts > 0 ? Math.max(0, Math.min(1, n(row.passes) / passAttempts)) : 0;
     const contribution = avgG * 1.7 + avgA * 1.45;
     let roleScore;
-    if (row.group === "GK") roleScore = avgS * 1.3 + avg * 2 + row.cleanSheets / apps * 4;
-    else if (row.group === "DEF") roleScore = avgT * 0.45 + avgI * 0.5 + row.cleanSheets / apps * 3 + avg * 2;
+    if (row.group === "GK") roleScore = avgS * 1.3 + avg * 2 + perAppearance("cleanSheets") * 4;
+    else if (row.group === "DEF") roleScore = avgT * 0.45 + avgI * 0.5 + perAppearance("cleanSheets") * 3 + avg * 2;
     else if (row.group === "ATT") roleScore = contribution * 1.6 + avgD * 0.12 + avg * 1.6;
     else roleScore = contribution * 1.15 + avgT * 0.22 + avgI * 0.2 + avgD * 0.08 + avg * 1.8;
-    const score = Math.max(0, Math.min(100, 48 + roleScore * 1.6 + passPct * 2));
+    const rawScore = 48 + roleScore * 1.6 + passPct * 2;
+    const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, rawScore)) : 0;
     return { ...row, avgRating: avg, score };
 }
 
@@ -91,10 +97,10 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
     }
     const qualified = [...players.values()]
         .filter(row => row.apps >= MIN_APPS)
-        .map(row => ({
-            ...scoreRow(row),
-            group: [...row.groups.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "MDF"
-        }))
+        .map(row => {
+            const group = [...row.groups.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "MDF";
+            return { ...scoreRow({ ...row, group }), group };
+        })
         .sort((a, b) => b.score - a.score || b.apps - a.apps || b.avgRating - a.avgRating);
     const pick = rows => rows.filter(row => !picked.has(row.id)).sort((a, b) => b.score - a.score)[0] || null;
     const picked = new Set();
