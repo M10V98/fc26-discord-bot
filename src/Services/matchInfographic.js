@@ -59,7 +59,9 @@ const TEMPLATE_PATH = path.join(
 );
 
 const WIDTH = 1920;
-const HEIGHT = 2300;
+const HEIGHT = 1080;
+const RECENT_WIDTH = 1920;
+const RECENT_HEIGHT = 2300;
 const BADGE_SIZE = 128;
 
 let fontCss;
@@ -610,8 +612,8 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
     }
 
     const lines = [
-        `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(2,8,18,.34)"/>`,
-        `<rect x="0" y="0" width="${WIDTH}" height="8" fill="#29c9ff"/>`,
+        `<rect width="${RECENT_WIDTH}" height="${RECENT_HEIGHT}" fill="rgba(2,8,18,.34)"/>`,
+        `<rect x="0" y="0" width="${RECENT_WIDTH}" height="8" fill="#29c9ff"/>`,
         `<rect x="55" y="160" width="1810" height="2085" rx="14" fill="rgba(3,11,23,.82)" stroke="rgba(41,201,255,.72)" stroke-width="2"/>`,
         `<rect x="55" y="160" width="1810" height="6" fill="#29c9ff"/>`,
         text(960, 57, `${truncate(clubName, 22).toUpperCase()}  ·  LAST ${validMatches.length} MATCHES`, { size: 31, weight: 950, anchor: "middle", fill: "#d8e8fa" }),
@@ -657,11 +659,15 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
             `<line x1="102" y1="${yTop + 205}" x2="1815" y2="${yTop + 205}" stroke="rgba(57,91,127,.48)" stroke-width="1"/>`,
             `<line x1="960" y1="${yTop + 220}" x2="960" y2="${yTop + 372}" stroke="rgba(57,91,127,.56)" stroke-width="1"/>`,
             text(110, yTop + 265, `CLUB MVP  ·  ${mvp?.player.playername || "Not recorded"}${mvp ? `  ·  ${toNumber(mvp.player.rating).toFixed(1)} RTG` : ""}`, { size: 25, weight: 900, fill: "#ffcf52" }),
-            rowText(110, yTop + 325, `GOALS  ${summarizeContributors(players, "goals")}`, 36, { size: 24, weight: 800, fill: "#f2f5fa" }),
-            rowText(540, yTop + 325, `ASSISTS  ${summarizeContributors(players, "assists")}`, 32, { size: 24, weight: 800, fill: "#d8e8fa" }),
+            text(110, yTop + 310, "GOALS", { size: 21, weight: 950, fill: "#ff7188" }),
+            rowText(240, yTop + 310, summarizeContributors(players, "goals"), 54, { size: 22, weight: 750, fill: "#f2f5fa" }),
+            text(110, yTop + 360, "ASSISTS", { size: 21, weight: 950, fill: "#29c9ff" }),
+            rowText(240, yTop + 360, summarizeContributors(players, "assists"), 54, { size: 22, weight: 750, fill: "#d8e8fa" }),
             text(1000, yTop + 265, "OPPOSITION", { size: 25, weight: 900, fill: "#b9c9de" }),
-            rowText(1000, yTop + 325, `GOALS  ${summarizeContributors(opponentPlayers, "goals")}`, 28, { size: 24, weight: 800, fill: "#f2f5fa" }),
-            rowText(1420, yTop + 325, `ASSISTS  ${summarizeContributors(opponentPlayers, "assists")}`, 32, { size: 24, weight: 800, fill: "#d8e8fa" })
+            text(1000, yTop + 310, "GOALS", { size: 21, weight: 950, fill: "#ff7188" }),
+            rowText(1130, yTop + 310, summarizeContributors(opponentPlayers, "goals"), 48, { size: 22, weight: 750, fill: "#f2f5fa" }),
+            text(1000, yTop + 360, "ASSISTS", { size: 21, weight: 950, fill: "#29c9ff" }),
+            rowText(1130, yTop + 360, summarizeContributors(opponentPlayers, "assists"), 48, { size: 22, weight: 750, fill: "#d8e8fa" })
         );
 
         const badgeId = opponent.details?.customKit?.crestAssetId;
@@ -673,9 +679,9 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
 
     const brand = String(process.env.BOT_BRAND || "FC VALENZA").toUpperCase();
     lines.push(text(960, 2280, `${brand}  ·  RECENT FORM`, { size: 23, weight: 900, anchor: "middle", fill: "#d5e0f1" }));
-    const svg = Buffer.from(`<svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg"><style>${getFontCss()}</style>${lines.join("")}</svg>`);
+    const svg = Buffer.from(`<svg width="${RECENT_WIDTH}" height="${RECENT_HEIGHT}" viewBox="0 0 ${RECENT_WIDTH} ${RECENT_HEIGHT}" xmlns="http://www.w3.org/2000/svg"><style>${getFontCss()}</style>${lines.join("")}</svg>`);
     return sharp(TEMPLATE_PATH)
-        .resize(WIDTH, HEIGHT, { fit: "cover" })
+        .resize(RECENT_WIDTH, RECENT_HEIGHT, { fit: "cover" })
         .blur(2)
         .modulate({ brightness: 0.62, saturation: 0.9 })
         .composite([{ input: svg }, ...badgeInputs])
