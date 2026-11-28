@@ -55,11 +55,9 @@ const SYNC_FETCH_COUNT =
 const INACTIVITY_LIMIT_MS = 60 * 60 * 1000;
 const DIAGNOSTIC_INTERVAL_MS =
     10 * 60 * 1000;
-const SESSION_END_QUIET_MS = Math.max(5 * 60 * 1000, Number(process.env.AUTOMODE_SESSION_END_MS || 15 * 60 * 1000));
-
 async function finishAutoModeSession(guildId, channel, row, now, force = false) {
     const lastActivity = Number(row.last_activity_at || row.started_at || 0);
-    if (!row.session_started_at || row.session_recap_sent_at || (!force && now - lastActivity < SESSION_END_QUIET_MS)) return false;
+    if (!force || !row.session_started_at || row.session_recap_sent_at) return false;
     const started = Number(row.session_started_at);
     const recap = await buildSessionRecap(guildId, row.club_id, started, Math.floor(lastActivity / 1000));
     if (!recap) return false;
@@ -440,9 +438,6 @@ async function syncGuild(guildId, channel, options = {}) {
             latestMatchId !== lastPostedMatchId;
 
         if (!shouldPost) {
-            await finishAutoModeSession(guildId, channel, row, now).catch(err => {
-                console.error("AutoMode session recap failed:", err.message);
-            });
             const active =
                 activeGuilds.get(guildId);
 
@@ -462,12 +457,6 @@ async function syncGuild(guildId, channel, options = {}) {
                 status: "not_new",
                 matchId: latestMatchId
             };
-        }
-
-        if (row.last_match_id && now - lastActivityAt >= SESSION_END_QUIET_MS) {
-            await finishAutoModeSession(guildId, channel, row, now).catch(err => {
-                console.error("Previous AutoMode session recap failed:", err.message);
-            });
         }
 
         await ensureMatchProcessed(
@@ -490,9 +479,7 @@ async function syncGuild(guildId, channel, options = {}) {
                 last_match_id: latestMatchId,
                 last_club_id: currentClubId,
                 last_activity_at: now,
-                session_started_at: row.session_recap_sent_at || (row.last_match_id && now - lastActivityAt >= SESSION_END_QUIET_MS)
-                    ? sessionStartCandidate
-                    : (row.session_started_at || sessionStartCandidate),
+                session_started_at: row.session_started_at || sessionStartCandidate,
                 session_recap_sent_at: 0
             }
         );
