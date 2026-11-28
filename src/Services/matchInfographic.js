@@ -362,25 +362,28 @@ function buildSvg(match, ourClubId, home, away) {
                 ["SVS", 1500, 70]
             ];
 
+    const outcomeColor = Number(home.goals) > Number(away.goals) ? "#29c9ff" : Number(home.goals) < Number(away.goals) ? "#ff5474" : "#cbd5e1";
     const header = [
-        `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(0,0,0,0.46)"/>`,
-        `<rect y="0" width="${WIDTH}" height="230" fill="rgba(0,0,0,0.68)"/>`,
-        `<rect y="830" width="${WIDTH}" height="250" fill="rgba(0,0,0,0.58)"/>`,
-        `<rect x="92" y="248" width="1736" height="64" rx="8" fill="rgba(0,0,0,0.78)"/>`,
+        `<rect width="${WIDTH}" height="${HEIGHT}" fill="rgba(3,10,22,0.50)"/>`,
+        `<rect y="0" width="${WIDTH}" height="244" fill="rgba(5,12,25,0.82)"/>`,
+        `<rect y="0" width="${WIDTH}" height="9" fill="#28c9ff"/>`,
+        `<rect x="92" y="248" width="1736" height="64" rx="8" fill="rgba(5,12,25,0.88)" stroke="rgba(40,201,255,0.72)" stroke-width="2"/>`,
+        `<rect x="92" y="248" width="1736" height="6" rx="3" fill="${outcomeColor}"/>`,
+        `<rect x="92" y="830" width="1736" height="250" fill="rgba(5,12,25,0.72)"/>`,
         text(680, 142, homeName, { size: 48, weight: 800, anchor: "end" }),
         text(845, 142, `(${home.goals || 0})`, { size: 38, weight: 800, anchor: "middle" }),
         text(960, 142, "vs", { size: 36, weight: 800, anchor: "middle" }),
         text(1075, 142, `(${away.goals || 0})`, { size: 38, weight: 800, anchor: "middle" }),
         text(1240, 142, awayName, { size: 48, weight: 800 }),
         // Badge placeholders are drawn underneath - actual crests composited later.
-        `<circle cx="755" cy="126" r="46" fill="rgba(0,0,0,0.6)" stroke="#d4b429" stroke-width="4"/>`,
-        text(755, 140, getInitials(homeName), { size: 28, weight: 900, anchor: "middle", fill: "#d4b429" }),
-        `<circle cx="1165" cy="126" r="46" fill="rgba(0,0,0,0.6)" stroke="#2f7cff" stroke-width="4"/>`,
-        text(1165, 140, getInitials(awayName), { size: 28, weight: 900, anchor: "middle", fill: "#2f7cff" }),
+        `<circle cx="755" cy="126" r="46" fill="rgba(5,12,25,0.86)" stroke="#29c9ff" stroke-width="4"/>`,
+        text(755, 140, getInitials(homeName), { size: 28, weight: 900, anchor: "middle", fill: "#29c9ff" }),
+        `<circle cx="1165" cy="126" r="46" fill="rgba(5,12,25,0.86)" stroke="#8ea8ff" stroke-width="4"/>`,
+        text(1165, 140, getInitials(awayName), { size: 28, weight: 900, anchor: "middle", fill: "#8ea8ff" }),
         text(960, 184, meta, { size: 24, weight: 700, anchor: "middle" }),
         text(960, 214, playerNote, { size: 21, weight: 500, anchor: "middle", opacity: 0.86 }),
         ...columns.map(([label, x]) =>
-            text(x, 286, label, { size: 24, weight: 900 })
+            text(x, 286, label, { size: 24, weight: 900, fill: "#c7d5ee" })
         )
     ];
 
@@ -389,8 +392,8 @@ function buildSvg(match, ourClubId, home, away) {
         const y = 352 + (index * 48);
         const bg =
             index % 2 === 0
-                ? `<rect x="92" y="${y - 34}" width="1736" height="46" fill="rgba(0,0,0,0.46)"/>`
-                : `<rect x="92" y="${y - 34}" width="1736" height="46" fill="rgba(0,0,0,0.34)"/>`;
+                ? `<rect x="92" y="${y - 34}" width="1736" height="46" fill="rgba(5,12,25,0.72)"/>`
+                : `<rect x="92" y="${y - 34}" width="1736" height="46" fill="rgba(18,31,51,0.56)"/>`;
 
         const visibleStats =
             hiddenStatsAvailable
@@ -425,8 +428,9 @@ function buildSvg(match, ourClubId, home, away) {
     });
 
     const footer = [
-        text(22, 1058, "Powered by", { size: 32, weight: 500, opacity: 0.82 }),
-        text(214, 1058, "EA Pro Clubs API", { size: 32, weight: 800, fill: "#d5b617" })
+        `<rect x="0" y="1040" width="${WIDTH}" height="40" fill="rgba(5,12,25,0.8)"/>`,
+        text(22, 1058, "PROCLUBS ONE", { size: 27, weight: 800, opacity: 0.94, fill: "#c7d5ee" }),
+        text(260, 1058, "MATCH CENTRE", { size: 24, weight: 650, fill: "#29c9ff" })
     ];
 
     return Buffer.from(

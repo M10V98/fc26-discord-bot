@@ -438,6 +438,11 @@ if (isAdminClaimMenu) {
             }
 
             if (interaction.isButton()) {
+                if (interaction.customId.startsWith("potn_approve:") || interaction.customId.startsWith("potn_reject:")) {
+                    await require("./Services/potn").handlePotnButton(interaction);
+                    return;
+                }
+
                 if (interaction.customId.startsWith("pb:")) {
                     const command = client.commands.get("playerbuilds");
                     await command?.handleComponent?.(interaction);

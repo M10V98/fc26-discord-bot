@@ -20,6 +20,19 @@ const {
 
 const processingMatches = new Set();
 
+async function archiveMatch(match, guildId, clubId) {
+    const matchId = String(match?.matchId || "");
+    const ourId = String(clubId || match?.club_id || "");
+    if (!matchId || !ourId || !match?.clubs?.[ourId]) return false;
+    await db.run(
+        `INSERT OR IGNORE INTO match_archive
+         (guild_id, club_id, match_id, timestamp, match_json)
+         VALUES (?, ?, ?, ?, ?)`,
+        [guildId, ourId, matchId, Number(match.timestamp || 0), JSON.stringify(match)]
+    );
+    return true;
+}
+
 function isFriendlyMatch(match, ourClub) {
     const values = [
         match.matchType,
@@ -259,10 +272,20 @@ async function processMatchXP(match, guildId, options = {}) {
             ]
         );
 
-        if (exists && !options.force) return false;
+        if (exists && !options.force) {
+            // Backfill the analytics archive when upgrading databases that
+            // already marked the result processed before this feature existed.
+            await archiveMatch(match, guildId, options.clubId);
+            return false;
+        }
 
         const ourClub =
             match.clubs?.[ourClubId];
+
+        // Keep a compact historical window for analytics and weekly awards.
+        // Archive all completed matches, including friendlies, before the XP
+        // filter below so the analyst can explain every synced result.
+        await archiveMatch(match, guildId, ourClubId);
 
         if (
             isFriendlyMatch(match, ourClub) &&
@@ -485,5 +508,6 @@ async function processMatchXP(match, guildId, options = {}) {
 }
 
 module.exports = {
-    processMatchXP
+    processMatchXP,
+    archiveMatch
 };

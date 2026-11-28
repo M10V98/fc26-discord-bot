@@ -29,12 +29,15 @@ const {
 } = require("../Utils/matchEvents");
 
 const {
-    processMatchXP
+    processMatchXP,
+    archiveMatch
 } = require("./processMatchXP");
 
 const {
     generateMatchInfographic
 } = require("./matchInfographic");
+const { proposeFriendlyPotn } = require("./potn");
+const { buildSessionRecap } = require("./sessionRecap");
 
 const activeGuilds = new Map();
 const syncingGuilds = new Set();
@@ -56,6 +59,43 @@ const INACTIVITY_LIMIT_MS =
     );
 const DIAGNOSTIC_INTERVAL_MS =
     10 * 60 * 1000;
+const SESSION_END_QUIET_MS = Math.max(5 * 60 * 1000, Number(process.env.AUTOMODE_SESSION_END_MS || 15 * 60 * 1000));
+
+async function finishAutoModeSession(guildId, channel, row, now) {
+    const lastActivity = Number(row.last_activity_at || row.started_at || 0);
+    if (!row.session_started_at || row.session_recap_sent_at || now - lastActivity < SESSION_END_QUIET_MS) return false;
+    const started = Number(row.session_started_at);
+    const recap = await buildSessionRecap(guildId, row.club_id, started, Math.floor(lastActivity / 1000));
+    if (!recap) return false;
+    await channel.send({ files: [new AttachmentBuilder(recap, { name: `session-recap-${started}.png` })] });
+    const archiveRows = await db.all(
+        `SELECT match_json FROM match_archive WHERE guild_id = ? AND club_id = ? AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp`,
+        [guildId, String(row.club_id), started, Math.floor(lastActivity / 1000)]
+    );
+    const sessionMatches = archiveRows.map(item => { try { return JSON.parse(item.match_json); } catch { return null; } }).filter(Boolean);
+    if (sessionMatches.length && sessionMatches.every(match => /friendly/i.test(String(match.matchType || match.matchtype || match.clubs?.[String(row.club_id)]?.matchType || "")))) {
+        const clubId = String(row.club_id);
+        const latest = sessionMatches[sessionMatches.length - 1];
+        const totals = new Map();
+        let goalsFor = 0, goalsAgainst = 0;
+        for (const match of sessionMatches) {
+            const our = match.clubs?.[clubId];
+            const opp = Object.entries(match.clubs || {}).find(([id]) => id !== clubId)?.[1];
+            goalsFor += Number(our?.goals || 0); goalsAgainst += Number(opp?.goals || 0);
+            for (const [id, raw] of Object.entries(match.players?.[clubId] || {})) {
+                const p = enrichPlayerStats(raw); const rowPlayer = totals.get(id) || { ...p, playername: p.playername || id, rating: 0, apps: 0, goals: 0, assists: 0, saves: 0, tacklesmade: 0, interceptions: 0, dribbles: 0, passesmade: 0, passattempts: 0 };
+                rowPlayer.rating += Number(p.rating || 0); rowPlayer.apps++; rowPlayer.goals += Number(p.goals || 0); rowPlayer.assists += Number(p.assists || 0); rowPlayer.saves += saveCount(p); rowPlayer.tacklesmade += Number(p.tacklesmade || 0); rowPlayer.interceptions += Number(p.interceptions || 0); rowPlayer.dribbles += Number(p.dribbles || 0); rowPlayer.passesmade += Number(p.passesmade || 0); rowPlayer.passattempts += Number(p.passattempts || 0); totals.set(id, rowPlayer);
+            }
+        }
+        for (const p of totals.values()) p.rating = p.apps ? p.rating / p.apps : 0;
+        const synthetic = { ...latest, matchId: `session-${started}`, matchType: "friendlyMatch", clubs: { ...latest.clubs, [clubId]: { ...latest.clubs?.[clubId], goals: goalsFor } }, players: { ...latest.players, [clubId]: Object.fromEntries(totals) } };
+        const opponentId = Object.keys(synthetic.clubs || {}).find(id => id !== clubId);
+        if (opponentId) synthetic.clubs[opponentId] = { ...synthetic.clubs[opponentId], goals: goalsAgainst };
+        await proposeFriendlyPotn(channel.client, guildId, synthetic, clubId).catch(err => console.error("Player of the Night proposal failed:", err.message));
+    }
+    await updateAutoModeState(guildId, { session_recap_sent_at: now });
+    return true;
+}
 
 function buildStopButtonRow(guildId) {
 
@@ -326,7 +366,7 @@ async function syncGuild(guildId, channel, options = {}) {
                 row.club_id,
                 {
                     forceRefresh: true,
-                    limit: 1,
+                    limit: SYNC_FETCH_COUNT,
                     maxResultCount: SYNC_FETCH_COUNT,
                     onFetchError: (matchType, err) => {
                         console.error(
@@ -344,6 +384,12 @@ async function syncGuild(guildId, channel, options = {}) {
             return {
                 status: "no_matches"
             };
+        }
+
+        // Archive the recent window for analysis and awards without backfilling
+        // XP for older results when AutoMode starts.
+        for (const historicalMatch of matches.slice().reverse()) {
+            await archiveMatch(historicalMatch, guildId, row.club_id);
         }
 
         const latestMatch = matches[0];
@@ -371,6 +417,15 @@ async function syncGuild(guildId, channel, options = {}) {
                 ? String(row.last_club_id)
                 : null;
         const currentClubId = String(row.club_id);
+        const lastMatchIndex = matches.findIndex(match => String(match.matchId) === lastPostedMatchId);
+        const unseenMatches = lastMatchIndex >= 0
+            ? matches.slice(0, lastMatchIndex)
+            : (row.last_match_id ? matches : []);
+        const sessionStartCandidate = Number(
+            unseenMatches.length
+                ? unseenMatches[unseenMatches.length - 1].timestamp
+                : latestMatch.timestamp || Math.floor(now / 1000)
+        );
 
         const shouldPost =
             options.forcePostLatest ||
@@ -378,6 +433,9 @@ async function syncGuild(guildId, channel, options = {}) {
             latestMatchId !== lastPostedMatchId;
 
         if (!shouldPost) {
+            await finishAutoModeSession(guildId, channel, row, now).catch(err => {
+                console.error("AutoMode session recap failed:", err.message);
+            });
             const active =
                 activeGuilds.get(guildId);
 
@@ -399,6 +457,12 @@ async function syncGuild(guildId, channel, options = {}) {
             };
         }
 
+        if (row.last_match_id && now - lastActivityAt >= SESSION_END_QUIET_MS) {
+            await finishAutoModeSession(guildId, channel, row, now).catch(err => {
+                console.error("Previous AutoMode session recap failed:", err.message);
+            });
+        }
+
         await ensureMatchProcessed(
             latestMatch,
             guildId,
@@ -418,7 +482,11 @@ async function syncGuild(guildId, channel, options = {}) {
             {
                 last_match_id: latestMatchId,
                 last_club_id: currentClubId,
-                last_activity_at: now
+                last_activity_at: now,
+                session_started_at: row.session_recap_sent_at || (row.last_match_id && now - lastActivityAt >= SESSION_END_QUIET_MS)
+                    ? sessionStartCandidate
+                    : (row.session_started_at || sessionStartCandidate),
+                session_recap_sent_at: 0
             }
         );
 

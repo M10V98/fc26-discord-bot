@@ -78,6 +78,16 @@ module.exports = {
                             { name: "45 minutes before kick-off", value: 45 }
                         )
                 )
+        )
+        .addSubcommand(subcommand =>
+            subcommand
+                .setName("channel")
+                .setDescription("Set the manager approval or Player of the Night channel")
+                .addStringOption(option => option.setName("purpose").setDescription("Which channel to configure").setRequired(true).addChoices(
+                    { name: "Manager approvals", value: "manager_channel_id" },
+                    { name: "Player of the Night posts", value: "potn_channel_id" }
+                ))
+                .addChannelOption(option => option.setName("channel").setDescription("Destination text channel").setRequired(true))
         ),
 
     async execute(interaction) {
@@ -93,6 +103,14 @@ module.exports = {
 
         const subcommand =
             interaction.options.getSubcommand();
+
+        if (subcommand === "channel") {
+            const channel = interaction.options.getChannel("channel");
+            if (!channel?.isTextBased()) return interaction.editReply("Choose a text channel that the bot can access.");
+            const key = interaction.options.getString("purpose");
+            await setSetting(interaction.guild.id, key, channel.id);
+            return interaction.editReply(`Saved <#${channel.id}> for ${key === "manager_channel_id" ? "manager approvals" : "Player of the Night posts"}.`);
+        }
 
         if (subcommand === "set") {
             const key =

@@ -58,7 +58,8 @@ module.exports = {
                 "`/claim` connects your Discord account to your Pro Clubs player.",
                 "`/unclaim` removes your player claim.",
                 isAdmin && "`/unlink` disconnects this server from the linked club.",
-                isAdmin && "`/settings` sets server defaults for commands with choices."
+                isAdmin && "`/settings` sets server defaults for commands with choices.",
+                isAdmin && "`/settings channel` sets manager approval and Player of the Night channels."
             ]
         );
 
@@ -95,7 +96,8 @@ module.exports = {
             [
                 "`/profile` shows your tracked XP profile.",
                 "`/xptracking` explains where your tracked XP came from.",
-                "`/automode` posts new matches and processes League/Playoff XP automatically.",
+                "`/automode` posts new matches, archives match data, and shares a session recap after play ends.",
+                "`/awards` shows this week's club MVP, position awards, and Team of the Week.",
                 isAdmin && "`/syncstats` backfills League, Playoff, and Friendly match history from EA manually.",
                 isAdmin && "`/resetstats` can reset XP only or reset all tracked server stats after confirmation.",
                 "Friendly matches also feed the competitive commands.",
@@ -110,6 +112,7 @@ module.exports = {
             [
                 "`/poll create` creates a poll directly; `/poll guided` offers a phone-friendly form.",
                 "`/ask` asks the football assistant a question.",
+                "`/coach` gives a football coaching answer or evidence-led review of recent club matches; add two players to compare them.",
                 "`/teach` teaches the assistant a fact or submits it for admin approval.",
                 isAdmin && "`/knowledge pending`, `/knowledge approve`, `/knowledge reject`, and `/knowledge remove` manage learned knowledge.",
                 "`/inform` posts an in-form style player update.",

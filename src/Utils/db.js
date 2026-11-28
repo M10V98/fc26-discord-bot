@@ -154,6 +154,17 @@ CREATE TABLE IF NOT EXISTS active_check_states (
     )
     `,
     `
+    CREATE TABLE IF NOT EXISTS match_archive (
+        guild_id TEXT NOT NULL,
+        club_id TEXT NOT NULL,
+        match_id TEXT NOT NULL,
+        timestamp INTEGER NOT NULL DEFAULT 0,
+        match_json TEXT NOT NULL,
+        PRIMARY KEY (guild_id, club_id, match_id)
+    )
+    `,
+    `CREATE INDEX IF NOT EXISTS idx_match_archive_window ON match_archive (guild_id, club_id, timestamp DESC)`,
+    `
     CREATE TABLE IF NOT EXISTS comp_matches (
         guild_id TEXT,
         club_id TEXT,
@@ -203,6 +214,24 @@ CREATE TABLE IF NOT EXISTS active_check_states (
         key TEXT,
         value TEXT,
         PRIMARY KEY (guild_id, key)
+    )
+    `,
+    `
+    CREATE TABLE IF NOT EXISTS potn_proposals (
+        guild_id TEXT NOT NULL,
+        club_id TEXT NOT NULL DEFAULT '',
+        match_id TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        player_name TEXT NOT NULL,
+        player_discord_id TEXT,
+        stats_json TEXT DEFAULT '{}',
+        manager_channel_id TEXT NOT NULL,
+        potn_channel_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        message_id TEXT,
+        created_at INTEGER NOT NULL,
+        resolved_at INTEGER,
+        PRIMARY KEY (guild_id, match_id)
     )
     `,
     `
@@ -464,6 +493,10 @@ async function init() {
 
     await migrateLinkedPlayersTable();
 
+    await ensureColumn("potn_proposals", "club_id", "TEXT NOT NULL DEFAULT ''");
+    await ensureColumn("potn_proposals", "stats_json", "TEXT DEFAULT '{}'");
+    await ensureColumn("potn_proposals", "player_discord_id", "TEXT");
+
     await ensureColumn(
         "clubs",
         "stats_started_at",
@@ -510,6 +543,9 @@ async function init() {
         "last_match_id",
         "TEXT"
     );
+    await ensureColumn("automode", "session_started_at", "INTEGER DEFAULT 0");
+    await ensureColumn("automode", "session_match_ids_json", "TEXT DEFAULT '[]'");
+    await ensureColumn("automode", "session_recap_sent_at", "INTEGER DEFAULT 0");
 
     await ensureColumn(
         "automode",

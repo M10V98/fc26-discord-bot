@@ -60,9 +60,12 @@ module.exports = {
                     last_match_id,
                     started_at,
                     last_activity_at,
-                    started_by
+                    started_by,
+                    session_started_at,
+                    session_match_ids_json,
+                    session_recap_sent_at
                 )
-                VALUES (?, ?, NULL, ?, ?, ?)
+                VALUES (?, ?, NULL, ?, ?, ?, 0, '[]', 0)
                 `,
                 [
                     interaction.guild.id,
