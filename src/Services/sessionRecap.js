@@ -4,6 +4,7 @@ const db = require("../Utils/db");
 const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
 const { scoreRow, positionGroup } = require("./clubAwards");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 
 const W = 1920, H = 1080;
 const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -20,7 +21,7 @@ function panel(x, y, w, h, color = "#29c9ff") {
 
 async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Math.floor(Date.now() / 1000)) {
     const rows = await db.all(`SELECT match_json FROM match_archive WHERE guild_id = ? AND club_id = ? AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp`, [guildId, String(clubId), startSeconds, endSeconds]);
-    const matches = rows.map(row => { try { return JSON.parse(row.match_json); } catch { return null; } }).filter(Boolean);
+    const matches = rows.map(row => { try { return normalizeFriendlyScore(JSON.parse(row.match_json), clubId); } catch { return null; } }).filter(Boolean);
     if (!matches.length) return null;
     let wins = 0, draws = 0, losses = 0, gf = 0, ga = 0;
     const players = new Map();

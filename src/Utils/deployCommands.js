@@ -13,7 +13,7 @@ const {
 } = require("discord.js");
 
 const ADMIN_COMMANDS = new Set([
-    "adminclaim", "club", "eventcodes", "knowledge", "linkclub",
+    "adminclaim", "club", "eventcodes", "linkclub",
     "mod", "resetstats", "schedule", "settings", "syncstats", "unlink"
 ]);
 

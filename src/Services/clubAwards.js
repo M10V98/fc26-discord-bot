@@ -1,6 +1,7 @@
 const db = require("../Utils/db");
 const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
@@ -46,7 +47,7 @@ function scoreRow(row) {
     else if (row.group === "DEF") roleScore = avgT * 0.45 + avgI * 0.5 + perAppearance("cleanSheets") * 3 + avg * 2;
     else if (row.group === "ATT") roleScore = contribution * 1.6 + avgD * 0.12 + avg * 1.6;
     else roleScore = contribution * 1.15 + avgT * 0.22 + avgI * 0.2 + avgD * 0.08 + avg * 1.8;
-    const rawScore = 48 + roleScore * 1.6 + passPct * 2;
+    const rawScore = 55 + roleScore * 1.6 + passPct * 2;
     const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, rawScore)) : 0;
     return { ...row, avgRating: avg, score };
 }
@@ -61,7 +62,7 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
     const players = new Map();
     for (const stored of archived) {
         let match;
-        try { match = JSON.parse(stored.match_json); } catch { continue; }
+        try { match = normalizeFriendlyScore(JSON.parse(stored.match_json), clubId); } catch { continue; }
         const our = match.clubs?.[String(clubId)];
         if (!our) continue;
         const opponent = Object.entries(match.clubs || {}).find(([id]) => id !== String(clubId))?.[1];

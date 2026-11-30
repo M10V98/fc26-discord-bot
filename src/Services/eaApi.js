@@ -30,6 +30,7 @@ const TTL = {
     career:       10 * 60 * 1000,   // 10m
     matches:      60 * 1000         // 60s
 };
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 
 // -------------------------
 // INTERNAL FETCH (timeout + 1 retry on 5xx)
@@ -231,13 +232,13 @@ async function getMatches(clubId, matchType, options = {}) {
             const json = await fetchJson(url);
 
             return Array.isArray(json)
-                ? json.map(match => ({
+                ? json.map(match => normalizeFriendlyScore({
                     ...match,
                     matchType:
                         match.matchType ||
                         match.matchtype ||
                         matchType
-                }))
+                }, clubId))
                 : [];
         },
         options

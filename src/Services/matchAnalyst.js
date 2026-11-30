@@ -1,9 +1,11 @@
 const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
 const { coachAnswer } = require("./localCoach");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 const n = value => Number(value || 0);
 
 function summarizeMatch(match, clubId) {
+    match = normalizeFriendlyScore(match, clubId);
     const ourId = String(clubId);
     const our = match.clubs?.[ourId];
     const opponent = Object.entries(match.clubs || {}).find(([id]) => id !== ourId)?.[1];

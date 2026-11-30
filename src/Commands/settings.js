@@ -7,11 +7,7 @@ const {
 const {
     FOOTER
 } = require("../Utils/embedStyle");
-const {
-    KEYS,
-    getGuildSettings,
-    setSetting
-} = require("../Services/settingsService");
+const { KEYS, getGuildSettings, setSetting } = require("../Services/settingsService");
 const { canUseAdminCommands } = require("../Utils/permissions");
 
 function settingsEmbed(settings) {
@@ -30,7 +26,7 @@ function settingsEmbed(settings) {
                 `${settings.schedulePreTagMinutes} minutes before kick-off`,
                 "",
                 "**Announcements**",
-                settings.announcementsChannelId ? `<#${settings.announcementsChannelId}> · weekly awards` : "Not configured · weekly awards are off"
+                "<#1569421943281553478> · weekly awards"
             ].join("\n")
         )
         .setFooter(FOOTER);
@@ -81,17 +77,6 @@ module.exports = {
                             { name: "45 minutes before kick-off", value: 45 }
                         )
                 )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("channel")
-                .setDescription("Set a bot destination channel")
-                .addStringOption(option => option.setName("purpose").setDescription("Which channel to configure").setRequired(true).addChoices(
-                    { name: "Manager approvals", value: "manager_channel_id" },
-                    { name: "Player of the Night posts", value: "potn_channel_id" },
-                    { name: "Weekly awards announcements", value: "announcements_channel_id" }
-                ))
-                .addChannelOption(option => option.setName("channel").setDescription("Destination text channel").setRequired(true))
         ),
 
     async execute(interaction) {
@@ -107,15 +92,6 @@ module.exports = {
 
         const subcommand =
             interaction.options.getSubcommand();
-
-        if (subcommand === "channel") {
-            const channel = interaction.options.getChannel("channel");
-            if (!channel?.isTextBased()) return interaction.editReply("Choose a text channel that the bot can access.");
-            const key = interaction.options.getString("purpose");
-            await setSetting(interaction.guild.id, key, channel.id);
-            const purpose = key === "manager_channel_id" ? "manager approvals" : key === "potn_channel_id" ? "Player of the Night posts" : "weekly awards announcements";
-            return interaction.editReply(`Saved <#${channel.id}> for ${purpose}.`);
-        }
 
         if (subcommand === "set") {
             const key =

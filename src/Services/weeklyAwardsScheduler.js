@@ -6,28 +6,16 @@ const { buildWeeklyAwardsGraphic } = require("./weeklyAwardsGraphic");
 
 const TZ = "Europe/London";
 const LAST_POST_KEY = "weekly_awards_last_post_start";
+const ANNOUNCEMENTS_CHANNEL_ID = "1569421943281553478";
 
 async function postWeeklyAwards(client, guildId, expectedStart = previousWeekStart()) {
-    const [channelId, club] = await Promise.all([
-        db.get("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, "announcements_channel_id"]),
-        db.get("SELECT * FROM guild_clubs WHERE guild_id = ? AND is_default = 1", [guildId])
-    ]);
+    const club = await db.get("SELECT * FROM guild_clubs WHERE guild_id = ? AND is_default = 1", [guildId]);
     if (!club) return { status: "not_configured" };
     const alreadyPosted = await db.get("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, LAST_POST_KEY]);
     if (Number(alreadyPosted?.value) === expectedStart) return { status: "already_posted" };
     const awards = await getWeeklyAwards(guildId, club.club_id, { start: expectedStart, end: expectedStart + 7 * 24 * 60 * 60 * 1000 });
     if (!awards.totalMatches) return { status: "no_matches" };
-    let channel = channelId?.value ? await client.channels.fetch(channelId.value).catch(() => null) : null;
-    if (!channel) {
-        const guild = await client.guilds.fetch(guildId).catch(() => null);
-        if (guild) {
-            await guild.channels.fetch().catch(() => null);
-            channel = guild.channels.cache.find(candidate => {
-                const normalizedName = String(candidate.name || "").toLowerCase().replace(/[^a-z]/g, "");
-                return candidate.isTextBased() && (normalizedName.includes("announcement") || normalizedName === "news");
-            }) || null;
-        }
-    }
+    const channel = await client.channels.fetch(ANNOUNCEMENTS_CHANNEL_ID).catch(() => null);
     if (!channel?.isTextBased()) return { status: "channel_unavailable" };
     const graphic = await buildWeeklyAwardsGraphic(awards, club.club_name || "Your Club");
     await channel.send({ embeds: [makeEmbed(awards, club.club_name || "Your Club")], files: [{ attachment: graphic, name: "weekly-awards.png" }] });

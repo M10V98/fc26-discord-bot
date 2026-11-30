@@ -94,7 +94,7 @@ module.exports = {
                             "- Includes player stats\n" +
                             "- XP updates automatically\n" +
                             "- Checks every 2 minutes\n" +
-                            "- Stops after 90 minutes without a new backend result"
+                            "- Stops after 1 hour without new match activity"
                         )
                 ],
                 components: [

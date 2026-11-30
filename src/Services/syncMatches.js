@@ -36,7 +36,7 @@ const {
 const {
     generateMatchInfographic
 } = require("./matchInfographic");
-const { proposeFriendlyPotn } = require("./potn");
+const { proposeFriendlyPotnSession } = require("./potn");
 const { buildSessionRecap } = require("./sessionRecap");
 
 const activeGuilds = new Map();
@@ -59,36 +59,35 @@ async function finishAutoModeSession(guildId, channel, row, now, force = false) 
     const lastActivity = Number(row.last_activity_at || row.started_at || 0);
     if (!force || !row.session_started_at || row.session_recap_sent_at) return false;
     const started = Number(row.session_started_at);
-    const recap = await buildSessionRecap(guildId, row.club_id, started, Math.floor(lastActivity / 1000));
-    if (!recap) return false;
-    await channel.send({ files: [new AttachmentBuilder(recap, { name: `session-recap-${started}.png` })] });
     const archiveRows = await db.all(
         `SELECT match_json FROM match_archive WHERE guild_id = ? AND club_id = ? AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp`,
         [guildId, String(row.club_id), started, Math.floor(lastActivity / 1000)]
     );
     const sessionMatches = archiveRows.map(item => { try { return JSON.parse(item.match_json); } catch { return null; } }).filter(Boolean);
-    if (sessionMatches.length && sessionMatches.every(match => /friendly/i.test(String(match.matchType || match.matchtype || match.clubs?.[String(row.club_id)]?.matchType || "")))) {
-        const clubId = String(row.club_id);
-        const latest = sessionMatches[sessionMatches.length - 1];
-        const totals = new Map();
-        let goalsFor = 0, goalsAgainst = 0;
-        for (const match of sessionMatches) {
-            const our = match.clubs?.[clubId];
-            const opp = Object.entries(match.clubs || {}).find(([id]) => id !== clubId)?.[1];
-            goalsFor += Number(our?.goals || 0); goalsAgainst += Number(opp?.goals || 0);
-            for (const [id, raw] of Object.entries(match.players?.[clubId] || {})) {
-                const p = enrichPlayerStats(raw); const rowPlayer = totals.get(id) || { ...p, playername: p.playername || id, rating: 0, apps: 0, goals: 0, assists: 0, saves: 0, tacklesmade: 0, interceptions: 0, dribbles: 0, passesmade: 0, passattempts: 0 };
-                rowPlayer.rating += Number(p.rating || 0); rowPlayer.apps++; rowPlayer.goals += Number(p.goals || 0); rowPlayer.assists += Number(p.assists || 0); rowPlayer.saves += saveCount(p); rowPlayer.tacklesmade += Number(p.tacklesmade || 0); rowPlayer.interceptions += Number(p.interceptions || 0); rowPlayer.dribbles += Number(p.dribbles || 0); rowPlayer.passesmade += Number(p.passesmade || 0); rowPlayer.passattempts += Number(p.passattempts || 0); totals.set(id, rowPlayer);
-            }
+    if (sessionMatches.length) {
+        const matchIds = sessionMatches.map(match => String(match.matchId || "")).filter(Boolean);
+        await db.run(
+            `INSERT OR REPLACE INTO automode_sessions (session_id, guild_id, club_id, started_at, ended_at, match_ids_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [`${guildId}:${row.club_id}:${started}`, guildId, String(row.club_id), started, Math.floor(now / 1000), JSON.stringify(matchIds), now]
+        );
+        try {
+            const recap = await buildSessionRecap(guildId, row.club_id, started, Math.floor(lastActivity / 1000));
+            if (recap) await channel.send({ files: [new AttachmentBuilder(recap, { name: `session-recap-${started}.png` })] });
+        } catch (error) {
+            console.error("Final AutoMode session recap could not be posted:", error.message);
+            await channel.send("I saved the session, but couldn't render its recap. Check the bot logs and try `/sessionrecap`.").catch(() => null);
         }
-        for (const p of totals.values()) p.rating = p.apps ? p.rating / p.apps : 0;
-        const synthetic = { ...latest, matchId: `session-${started}`, matchType: "friendlyMatch", clubs: { ...latest.clubs, [clubId]: { ...latest.clubs?.[clubId], goals: goalsFor } }, players: { ...latest.players, [clubId]: Object.fromEntries(totals) } };
-        const opponentId = Object.keys(synthetic.clubs || {}).find(id => id !== clubId);
-        if (opponentId) synthetic.clubs[opponentId] = { ...synthetic.clubs[opponentId], goals: goalsAgainst };
-        await proposeFriendlyPotn(channel.client, guildId, synthetic, clubId).catch(err => console.error("Player of the Night proposal failed:", err.message));
+        const friendlies = sessionMatches.filter(match => /friendly/i.test(String(match.matchType || match.matchtype || match.clubs?.[String(row.club_id)]?.matchType || match.clubs?.[String(row.club_id)]?.matchtype || "")));
+        if (friendlies.length) {
+            await proposeFriendlyPotnSession(channel.client, guildId, row.club_id, friendlies, { startedAt: started })
+                .catch(async err => {
+                    console.error("Player of the Night proposal failed:", err.message);
+                    await channel.send(`I couldn't send the Player of the Night recommendation to VIP-CHAT: ${err.message}`).catch(() => null);
+                });
+        }
     }
     await updateAutoModeState(guildId, { session_recap_sent_at: now });
-    return true;
+    return sessionMatches.length > 0;
 }
 
 function buildStopButtonRow(guildId) {

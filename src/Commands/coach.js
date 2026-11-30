@@ -40,6 +40,7 @@ module.exports = {
         } else if (!summary.matches) {
             embed.addFields({ name: "Club match data", value: "No recent match sample was available. This is a general coaching answer." });
         }
+        if (result.evidence) embed.addFields({ name: "Match evidence", value: String(result.evidence).slice(0, 1024) });
         await interaction.editReply({ embeds: [embed] });
     }
 };

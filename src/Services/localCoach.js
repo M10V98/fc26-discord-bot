@@ -65,7 +65,7 @@ function glossaryAnswer(question) {
 }
 
 function isMatchReview(question) {
-    return /\b(recent form|recent matches|last \d+ matches|break down|breakdown|review|analyse|analyze|how did we do|how are we doing|what did we do well|what went well|what should we improve|how can we improve|where can we improve|our performance|team performance|give us feedback|coach us)\b/.test(normalize(question));
+    return /\b(recent form|recent matches|last \d+ matches|break down|breakdown|review|analyse|analyze|how did we do|how are we doing|what did we do well|what went well|what should we improve|how can we improve|where can we improve|our performance|team performance|our stats|team stats|looking at (?:the )?stats|what is going wrong|what s going wrong|what is happening|why are we losing|why did we lose|where are we weak|our weaknesses|what needs to change|give us feedback|coach us)\b/.test(normalize(question));
 }
 
 function pct(value) {
@@ -149,9 +149,11 @@ function matchReview(summary) {
         actions.push("After the next match, review one successful attack and one concession with the players involved; agree a single cue each player can recognise and repeat.");
     }
 
-    const headline = summary.goalDifference > 0
-        ? `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** You've scored more than you've conceded, but the results are not consistent yet.`
-        : `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** Keep the productive actions and target the phases costing the team goals or points.`;
+    const headline = summary.losses === 0 && summary.wins > 0
+        ? `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** You are unbeaten in this sample; keep the repeatable strengths and look for small gains.`
+        : summary.goalDifference > 0
+            ? `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** The goal difference is positive, while results still vary; the review below separates what is working from what to tighten.`
+            : `**Recent form: ${summary.wins}W ${summary.draws}D ${summary.losses}L.** Use the evidence below to keep productive actions and target the phases costing goals or points.`;
     return {
         answer: headline,
         sections: [

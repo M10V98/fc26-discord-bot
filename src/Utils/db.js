@@ -141,6 +141,18 @@ CREATE TABLE IF NOT EXISTS active_check_states (
     )
     `,
     `
+    CREATE TABLE IF NOT EXISTS automode_sessions (
+        session_id TEXT PRIMARY KEY,
+        guild_id TEXT NOT NULL,
+        club_id TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER NOT NULL,
+        match_ids_json TEXT NOT NULL DEFAULT '[]',
+        created_at INTEGER NOT NULL
+    )
+    `,
+    `CREATE INDEX IF NOT EXISTS idx_automode_sessions_lookup ON automode_sessions (guild_id, club_id, ended_at DESC)`,
+    `
     CREATE TABLE IF NOT EXISTS matches (
         match_id TEXT PRIMARY KEY,
         guild_id TEXT,

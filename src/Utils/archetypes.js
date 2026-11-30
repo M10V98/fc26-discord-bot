@@ -3,7 +3,7 @@ module.exports = {
     "2": "Sweeper Keeper",
     "3": "Progressor",
     "4": "Boss",
-    "5": "Engine",
+    "5": "Disruptor",
     "6": "Marauder",
     "7": "Recycler",
     "8": "Maestro",

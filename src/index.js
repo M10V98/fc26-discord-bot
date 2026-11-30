@@ -440,7 +440,7 @@ if (isAdminClaimMenu) {
             }
 
             if (interaction.isButton()) {
-                if (interaction.customId.startsWith("potn_approve:") || interaction.customId.startsWith("potn_reject:")) {
+                if (interaction.customId.startsWith("potn_approve:") || interaction.customId.startsWith("potn_reject:") || interaction.customId.startsWith("potn_photo:")) {
                     await require("./Services/potn").handlePotnButton(interaction);
                     return;
                 }
@@ -658,6 +658,11 @@ if (isAdminClaimMenu) {
             }
 
             if (interaction.isModalSubmit()) {
+                if (interaction.customId.startsWith("potn_photo_search:")) {
+                    await require("./Services/potn").handlePotnModal(interaction);
+                    return;
+                }
+
                 if (interaction.customId.startsWith("pb:")) {
                     const command = client.commands.get("playerbuilds");
                     await command?.handleModal?.(interaction);

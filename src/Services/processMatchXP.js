@@ -17,17 +17,22 @@ const {
     enrichPlayerStats,
     hiddenStats
 } = require("../Utils/matchEvents");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 
 const processingMatches = new Set();
 
 async function archiveMatch(match, guildId, clubId) {
+    match = normalizeFriendlyScore(match, clubId);
     const matchId = String(match?.matchId || "");
     const ourId = String(clubId || match?.club_id || "");
     if (!matchId || !ourId || !match?.clubs?.[ourId]) return false;
     await db.run(
-        `INSERT OR IGNORE INTO match_archive
+        `INSERT INTO match_archive
          (guild_id, club_id, match_id, timestamp, match_json)
-         VALUES (?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(guild_id, club_id, match_id) DO UPDATE SET
+             timestamp = excluded.timestamp,
+             match_json = excluded.match_json`,
         [guildId, ourId, matchId, Number(match.timestamp || 0), JSON.stringify(match)]
     );
     return true;

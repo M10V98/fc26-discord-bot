@@ -5,6 +5,8 @@ const path = require("path");
 const db = require("../Utils/db");
 const eaApi = require("../Services/eaApi");
 const archetypes = require("../Utils/archetypes");
+const { buildFutPlayerCard } = require("../Services/futPlayerCard");
+const { getCrestUrl } = require("../Services/crests");
 const FUT_BASE_PATH = path.join(__dirname, "../assets/playercards/fut-gold-base-transparent.png");
 
 const esc = value => String(value || "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[char]));
@@ -68,7 +70,7 @@ function cardInfo(player, stats) {
     const overall = Math.min(99, Math.max(1, Math.round(number(player?.proOverall || 0)) || 75));
     const rawPosition = player?.favoritePosition || player?.proPos || stats?.pos || "Player";
     const position = /goal/i.test(rawPosition) ? "GK" : /def/i.test(rawPosition) ? "CB" : /forw/i.test(rawPosition) ? "ST" : "CM";
-    const archetype = archetypes[String(stats?.archetypeid)] || "Unconfirmed";
+    const archetype = stats?.archetype || archetypes[String(stats?.archetypeid)] || "Unconfirmed";
     const name = player?.name || stats?.playername || "Player";
     return { overall, position, archetype, name };
 }
@@ -132,6 +134,7 @@ function futSvg(player, stats) {
 }
 
 module.exports = {
+    footballerPhoto,
     data: new SlashCommandBuilder().setName("playercard").setDescription("Create a live FC27 player card")
         .addUserOption(option => option.setName("user").setDescription("Claimed Discord user"))
         .addStringOption(option => option.setName("player").setDescription("EA player name"))
@@ -149,16 +152,37 @@ module.exports = {
         const linked = await db.get("SELECT * FROM linked_players WHERE guild_id = ? AND discord_id = ?", [interaction.guild.id, user?.id || interaction.user.id]);
         const requested = interaction.options.getString("player") || linked?.player_name;
         if (!requested) return interaction.editReply("Choose a player or use /claim first.");
-        const [members, matches] = await Promise.all([
+        const [members, matches, profile] = await Promise.all([
             eaApi.getMembersStats(club.club_id),
-            Promise.all(["leagueMatch", "playoffMatch", "friendlyMatch"].map(type => eaApi.getMatches(club.club_id, type, { maxResultCount: 100 }).catch(() => []))).then(rows => rows.flat())
+            Promise.all(["leagueMatch", "playoffMatch", "friendlyMatch"].map(type => eaApi.getMatches(club.club_id, type, { maxResultCount: 100 }).catch(() => []))).then(rows => rows.flat()),
+            linked?.player_id ? db.get("SELECT archetype, position FROM players WHERE guild_id = ? AND player_id = ?", [interaction.guild.id, String(linked.player_id)]) : Promise.resolve(null)
         ]);
         const player = (members?.members || []).find(row => String(row.name).toLowerCase() === String(requested).toLowerCase());
         const stats = latestPlayer(matches, club.club_id, requested, linked?.player_id);
+        const cardStats = { ...stats, archetype: profile?.archetype || stats?.archetype, pos: profile?.position || stats?.pos };
         const upload = interaction.options.getAttachment("image")?.url;
         const photo = upload || await footballerPhoto(interaction.options.getString("footballer"));
         const image = await imageBuffer(photo);
         const style = interaction.options.getString("style") || "nxt";
+        if (style === "fut") {
+            const photoForCard = image || (user?.displayAvatarURL
+                ? await imageBuffer(user.displayAvatarURL({ extension: "png", size: 512 }))
+                : null);
+            const crestUrl = await getCrestUrl(club.club_id).catch(() => null);
+            const clubBadgeBuffer = await imageBuffer(crestUrl);
+            const card = await buildFutPlayerCard({
+                name: player?.name || requested,
+                position: cardInfo(player || { name: requested }, cardStats).position,
+                positionGroup: /GK|KEEP|GOAL/.test(String(cardStats?.pos || "").toUpperCase()) ? "GK" : /DEF|CB|LB|RB|BACK/.test(String(cardStats?.pos || "").toUpperCase()) ? "DEF" : /ATT|ST|CF|LW|RW|FORW/.test(String(cardStats?.pos || "").toUpperCase()) ? "ATT" : "MDF",
+                archetype: cardInfo(player || { name: requested }, cardStats).archetype,
+                overall: cardInfo(player || { name: requested }, cardStats).overall,
+                seed: `${club.club_id}:${stats?.playername || requested}`,
+                clubName: club.club_name || "FC VALENZA",
+                photoBuffer: photoForCard,
+                clubBadgeBuffer
+            });
+            return interaction.editReply({ files: [new AttachmentBuilder(card, { name: "fc27-player-card.png" })] });
+        }
         const svg = style === "fut"
             ? futSvg(player || { name: requested }, stats)
             : cardSvg(player || { name: requested }, stats);
