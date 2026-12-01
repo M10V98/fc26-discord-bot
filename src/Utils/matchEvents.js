@@ -132,6 +132,7 @@ function enrichPlayerStats(player) {
 
     return {
         ...player,
+        pos: player?.pos || player?.position || player?.positionName || player?.favoritePosition || "",
         secondassists: extra.secondAssists,
         secondAssists: extra.secondAssists,
         dribbles: extra.dribbles,

@@ -222,11 +222,11 @@ function buildRows(players) {
         .sort(([, a], [, b]) =>
             toNumber(b.rating) - toNumber(a.rating)
         )
-        .slice(0, 11)
         .map(([, rawPlayer]) => {
 
             const player =
                 enrichPlayerStats(rawPlayer);
+            const position = player.pos || player.position || player.positionName || player.favoritePosition || "Player";
 
             const hasPassData = rawPlayer.passattempts != null || rawPlayer.passesmade != null;
             const hasTackleData = rawPlayer.tackleattempts != null || rawPlayer.tacklesmade != null;
@@ -247,7 +247,7 @@ function buildRows(players) {
                 motm: player.mom === "1",
                 badges: badges.join(" "),
                 position:
-                    `${titleCase(player.pos || "Player")} ` +
+                    `${titleCase(position)} ` +
                     `${archetypes[player.archetypeid] || ""}`.trim(),
                 rating: player.rating || "0.0",
                 goals: player.goals || "0",
@@ -409,25 +409,35 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
         ...tableHeaders.map(([label, x, anchor]) => text(x, 421, label, { size: 17, weight: 900, anchor, fill: "#c7d5e7" })),
         `<line x1="690" y1="434" x2="1840" y2="434" stroke="#3a5167" stroke-width="2"/>`
     ];
+    // Keep every player returned by EA in the graphic. A fixed top-11 cut
+    // dropped the goalkeeper whenever their rating ranked below the outfield.
+    const sectionCount = grouped.length;
+    const availableRowsHeight = 960 - 460 - sectionCount * 25;
+    const rowStep = rows.length
+        ? Math.max(21, Math.min(34, availableRowsHeight / rows.length))
+        : 34;
+    const headingStep = Math.max(21, Math.min(29, rowStep));
+    const compact = rowStep < 30;
     let rowY = 460;
     for (const section of grouped) {
         const c = colors[section.group];
-        table.push(`<rect x="680" y="${rowY - 23}" width="1170" height="27" rx="5" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="2"/>`, text(698, rowY - 3, ({ ATT: "ATTACKERS", MDF: "MIDFIELDERS", DEF: "DEFENDERS", GK: "GOALKEEPERS" })[section.group], { size: 17, weight: 950, fill: c }));
-        rowY += 29;
+        table.push(`<rect x="680" y="${rowY - headingStep + 4}" width="1170" height="${headingStep - 2}" rx="5" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="2"/>`, text(698, rowY - 3, ({ ATT: "ATTACKERS", MDF: "MIDFIELDERS", DEF: "DEFENDERS", GK: "GOALKEEPERS" })[section.group], { size: compact ? 14 : 17, weight: 950, fill: c }));
+        rowY += headingStep;
         for (const [index, row] of section.rows.entries()) {
-            if (rowY > 915) break;
             const active = row.motm || row === mvp;
-            table.push(`<rect x="680" y="${rowY - 22}" width="1170" height="27" fill="${active ? "rgba(255,207,82,.16)" : index % 2 ? "rgba(13,27,44,.76)" : "rgba(3,10,20,.65)"}" ${active ? 'stroke="#ffcf52" stroke-width="2"' : ""}/>`);
-            table.push(`<rect x="696" y="${rowY - 17}" width="48" height="20" rx="5" fill="${c}"/>`, text(720, rowY - 2, section.group, { size: 12, weight: 950, anchor: "middle", fill: "#07101c" }));
-            table.push(rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 22, { size: 16, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }));
+            const rowHeight = Math.max(18, rowStep - 3);
+            const fontSize = compact ? 13 : 16;
+            table.push(`<rect x="680" y="${rowY - rowHeight + 4}" width="1170" height="${rowHeight}" fill="${active ? "rgba(255,207,82,.16)" : index % 2 ? "rgba(13,27,44,.76)" : "rgba(3,10,20,.65)"}" ${active ? 'stroke="#ffcf52" stroke-width="2"' : ""}/>`);
+            table.push(`<rect x="696" y="${rowY - (compact ? 15 : 17)}" width="48" height="${compact ? 16 : 20}" rx="5" fill="${c}"/>`, text(720, rowY - 2, section.group, { size: compact ? 10 : 12, weight: 950, anchor: "middle", fill: "#07101c" }));
+            table.push(rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 22, { size: fontSize, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }));
             statColumns.forEach((column, i) => {
                 const value = column.key === "passes" ? row.passes
                     : column.key === "passAccuracy" ? (row.hasPassData ? `${row.passAccuracy}%` : "—")
                         : column.key === "tackles" ? (row.hasTackleData ? row.tackles : "—")
                             : row[column.key];
-                table.push(text(statX(i), rowY, String(value ?? "—"), { size: 15, weight: column.key === "rating" ? 900 : 750, anchor: "middle", fill: column.key === "rating" ? (active ? "#ffcf52" : "#8bdcff") : "#f3f6fb" }));
+                table.push(text(statX(i), rowY, String(value ?? "—"), { size: compact ? 12 : 15, weight: column.key === "rating" ? 900 : 750, anchor: "middle", fill: column.key === "rating" ? (active ? "#ffcf52" : "#8bdcff") : "#f3f6fb" }));
             });
-            rowY += 34;
+            rowY += rowStep;
         }
     }
     if (mvp) {

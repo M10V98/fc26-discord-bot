@@ -53,16 +53,22 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
     }
     const date = new Date(endSeconds * 1000).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
     const attendance = squad.slice(0, 12);
+    const goalkeeperAward = awards.GK;
+    if (goalkeeperAward && !attendance.some(player => player.id === goalkeeperAward.id)) {
+        attendance[attendance.length - 1] = goalkeeperAward;
+        attendance.sort((a, b) => b.pi - a.pi);
+    }
     const lines = [];
     const headers = [["APP", 1005], ["PI", 1080], ["RTG", 1160], ["G", 1260], ["A", 1340], ["SHT", 1420], ["PASS", 1520], ["TKL", 1620], ["INT", 1710], ["SAV", 1800]];
     const tableLeft = 545;
     lines.push(panel(60, 246, 460, 370, "#ffcf52"), text(100, 300, "SESSION MVP", 38, "#ffcf52", 900));
     lines.push(text(290, 420, mvp ? mvp.pi.toFixed(1) : "—", 108, "#ffcf52", 900, "middle"), text(290, 470, mvp?.group || "", 24, "#f3e3b2", 700, "middle"), text(290, 535, mvp ? `${mvp.name.slice(0, 15)}${mvp.name.length > 15 ? "…" : ""}` : "No data", 46, "#ffffff", 900, "middle"));
     if (mvp) lines.push(text(290, 580, `${mvp.apps} APPS  ·  ${mvp.goals} G  ·  ${mvp.assists} A`, 22, "#f3e3b2", 700, "middle"));
-    const awardCards = [["ATT", 638], ["MDF", 770], ["DEF", 902]];
+    const awardCards = [["ATT", 638], ["MDF", 730], ["DEF", 822], ["GK", 914]];
     for (const [group, y] of awardCards) {
         const p = awards[group]; const color = group === "ATT" ? "#ff5474" : group === "MDF" ? "#25dd91" : "#8792ff";
-        lines.push(panel(60, y, 460, 112, color), text(90, y + 40, p?.award || group, 26, color, 900), text(90, y + 86, p?.name || "—", 26, "#f6f8ff", 800), text(480, y + 74, p ? p.pi.toFixed(1) : "—", 40, "#ffffff", 900, "end"));
+        const awardColor = group === "GK" ? "#a58bff" : color;
+        lines.push(panel(60, y, 460, 82, awardColor), text(90, y + 31, p?.award || group, 22, awardColor, 900), text(90, y + 65, p?.name || "—", 23, "#f6f8ff", 800), text(480, y + 58, p ? p.pi.toFixed(1) : "—", 34, "#ffffff", 900, "end"));
     }
     lines.push(panel(tableLeft, 246, 1315, 768, "#29c9ff"), text(tableLeft + 30, 300, "SQUAD PERFORMANCE", 38, "#f6f8ff", 900));
     const matchesCount = matches.length, total = wins + draws + losses, rate = total ? Math.round(wins / total * 100) : 0;
