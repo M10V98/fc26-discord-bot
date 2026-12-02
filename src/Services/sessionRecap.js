@@ -19,6 +19,45 @@ function panel(x, y, w, h, color = "#29c9ff") {
     return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="rgba(4,12,25,.89)" stroke="${color}" stroke-opacity=".65" stroke-width="2"/><rect x="${x}" y="${y}" width="${w}" height="6" rx="3" fill="${color}"/>`;
 }
 
+const PLAYER_TITLES = {
+    MVP: [
+        "The Difference Maker", "The Game Changer", "The Main Event", "The Matchwinner", "Star Performer",
+        "The Standout", "The Big Influence", "One to Watch", "The Driving Force", "The Catalyst",
+        "The Decider", "The Complete Performance", "The Spark", "The Clubhouse Star", "The Headliner"
+    ],
+    ATT: [
+        "The Talisman", "The Finisher", "Goal Machine", "The Sharpshooter", "The Fox in the Box",
+        "The Matchwinner", "The Danger Man", "Frontline Force", "The Clinical One", "The Golden Boot",
+        "The Poacher", "The Net Breaker", "Backline Wrecker", "The Box Predator", "Forward Catalyst"
+    ],
+    MDF: [
+        "The Engine Room", "The Metronome", "The Playmaker", "The General", "The Ball Winner",
+        "Creative Spark", "The Tempo Setter", "Midfield Maestro", "The Link Man", "The Conductor",
+        "The Press Breaker", "The Quarterback", "The Navigator", "The Two-Way Engine", "Ball Recovery King"
+    ],
+    DEF: [
+        "The Lock", "The Wall", "The Enforcer", "Defensive Anchor", "The Last Stand",
+        "The Shield", "The Ball Winner", "Brick Wall", "Backline Leader", "The Stopper",
+        "The Interceptor", "The Sweeper", "Aerial Boss", "The Fortress", "The No-Nonsense One"
+    ],
+    GK: [
+        "The Last Line", "Safe Hands", "The Shotstopper", "The Guardian", "The Wall",
+        "Reflex King", "Clean Sheet Keeper", "Goal Denier", "Net Protector", "One-Man Barrier",
+        "The Cat", "Commanding Presence", "The Glove", "Penalty Denier", "The Shot Magnet"
+    ]
+};
+
+function playerTitle(group, player, sessionKey) {
+    let choices = PLAYER_TITLES[group] || PLAYER_TITLES.MVP;
+    if (group === "ATT" && !player.goals) {
+        choices = choices.filter(title => !["The Finisher", "Goal Machine", "The Sharpshooter", "The Fox in the Box", "The Matchwinner", "The Clinical One", "The Golden Boot", "The Poacher", "The Net Breaker", "The Box Predator"].includes(title));
+    }
+    const key = `${sessionKey}:${group}:${player.id}`;
+    let hash = 2166136261;
+    for (const char of key) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+    return choices[hash % choices.length];
+}
+
 async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Math.floor(Date.now() / 1000)) {
     const rows = await db.all(`SELECT match_json FROM match_archive WHERE guild_id = ? AND club_id = ? AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp`, [guildId, String(clubId), startSeconds, endSeconds]);
     const matches = rows.map(row => { try { return normalizeFriendlyScore(JSON.parse(row.match_json), clubId); } catch { return null; } }).filter(Boolean);
@@ -43,13 +82,15 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
         const scored = scoreRow({ ...p, group });
         return { ...scored, pi: scored.score };
     }).sort((a, b) => b.pi - a.pi);
+    const sessionKey = `${guildId}:${clubId}:${startSeconds}`;
     const mvp = squad[0];
+    if (mvp) mvp.awardTitle = playerTitle("MVP", mvp, sessionKey);
     const awards = {};
-    for (const [group, label] of [["ATT", "Clinical Sniper"], ["MDF", "The Orchestrator"], ["DEF", "Defensive Wall"], ["GK", "Safe Hands"]]) {
+    for (const group of ["ATT", "MDF", "DEF", "GK"]) {
         // Role awards are independent: the overall MVP can also be the best
         // goalkeeper (or best player in another role) without leaving a blank.
         awards[group] = squad.find(p => p.group === group) || null;
-        awards[group] && (awards[group].award = label);
+        if (awards[group]) awards[group].award = playerTitle(group, awards[group], sessionKey);
     }
     const date = new Date(endSeconds * 1000).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
     const attendance = squad.slice(0, 12);
@@ -62,8 +103,8 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
     const headers = [["APP", 1005], ["PI", 1080], ["RTG", 1160], ["G", 1260], ["A", 1340], ["SHT", 1420], ["PASS", 1520], ["TKL", 1620], ["INT", 1710], ["SAV", 1800]];
     const tableLeft = 545;
     lines.push(panel(60, 246, 460, 370, "#ffcf52"), text(100, 300, "SESSION MVP", 38, "#ffcf52", 900));
-    lines.push(text(290, 420, mvp ? mvp.pi.toFixed(1) : "—", 108, "#ffcf52", 900, "middle"), text(290, 470, mvp?.group || "", 24, "#f3e3b2", 700, "middle"), text(290, 535, mvp ? `${mvp.name.slice(0, 15)}${mvp.name.length > 15 ? "…" : ""}` : "No data", 46, "#ffffff", 900, "middle"));
-    if (mvp) lines.push(text(290, 580, `${mvp.apps} APPS  ·  ${mvp.goals} G  ·  ${mvp.assists} A`, 22, "#f3e3b2", 700, "middle"));
+    lines.push(text(290, 420, mvp ? mvp.pi.toFixed(1) : "—", 108, "#ffcf52", 900, "middle"), text(290, 470, mvp?.awardTitle || "", 24, "#f3e3b2", 700, "middle"), text(290, 535, mvp ? `${mvp.name.slice(0, 15)}${mvp.name.length > 15 ? "…" : ""}` : "No data", 46, "#ffffff", 900, "middle"));
+    if (mvp) lines.push(text(290, 580, `${mvp.group}  ·  ${mvp.apps} APPS  ·  ${mvp.goals} G  ·  ${mvp.assists} A`, 20, "#f3e3b2", 700, "middle"));
     const awardCards = [["ATT", 638], ["MDF", 730], ["DEF", 822], ["GK", 914]];
     for (const [group, y] of awardCards) {
         const p = awards[group]; const color = group === "ATT" ? "#ff5474" : group === "MDF" ? "#25dd91" : "#8792ff";
