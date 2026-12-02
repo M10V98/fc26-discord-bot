@@ -43,12 +43,12 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
         const scored = scoreRow({ ...p, group });
         return { ...scored, pi: scored.score };
     }).sort((a, b) => b.pi - a.pi);
-    const picked = new Set();
-    const mvp = squad[0]; if (mvp) picked.add(mvp.id);
+    const mvp = squad[0];
     const awards = {};
     for (const [group, label] of [["ATT", "Clinical Sniper"], ["MDF", "The Orchestrator"], ["DEF", "Defensive Wall"], ["GK", "Safe Hands"]]) {
-        awards[group] = squad.find(p => p.group === group && !picked.has(p.id)) || null;
-        if (awards[group]) picked.add(awards[group].id);
+        // Role awards are independent: the overall MVP can also be the best
+        // goalkeeper (or best player in another role) without leaving a blank.
+        awards[group] = squad.find(p => p.group === group) || null;
         awards[group] && (awards[group].award = label);
     }
     const date = new Date(endSeconds * 1000).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
@@ -72,7 +72,7 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
     }
     lines.push(panel(tableLeft, 246, 1315, 768, "#29c9ff"), text(tableLeft + 30, 300, "SQUAD PERFORMANCE", 38, "#f6f8ff", 900));
     const matchesCount = matches.length, total = wins + draws + losses, rate = total ? Math.round(wins / total * 100) : 0;
-    lines.push(panel(980, 55, 880, 150, "#29c9ff"), text(1030, 135, String(wins), 68, "#29c9ff", 900), text(1030, 170, "WINS", 20, "#d6dfef", 800), text(1170, 135, String(draws), 68, "#d6dfef", 900), text(1170, 170, "DRAWS", 20, "#d6dfef", 800), text(1310, 135, String(losses), 68, "#ff5474", 900), text(1310, 170, "LOSSES", 20, "#d6dfef", 800), text(1510, 135, `${gf}-${ga}`, 68, "#f6f8ff", 900), text(1510, 170, "GOALS", 20, "#d6dfef", 800), text(1760, 135, `${rate}%`, 68, "#29c9ff", 900), text(1760, 170, "WIN RATE", 20, "#d6dfef", 800));
+    lines.push(panel(980, 55, 880, 150, "#29c9ff"), text(1030, 135, String(wins), 68, "#29c9ff", 900), text(1030, 170, "WINS", 20, "#d6dfef", 800), text(1170, 135, String(draws), 68, "#d6dfef", 900), text(1170, 170, "DRAWS", 20, "#d6dfef", 800), text(1310, 135, String(losses), 68, "#ff5474", 900), text(1310, 170, "LOSSES", 20, "#d6dfef", 800), text(1510, 135, `${gf}-${ga}`, 68, "#f6f8ff", 900), text(1510, 170, "GOALS", 20, "#d6dfef", 800), text(1690, 135, `${rate}%`, 68, "#29c9ff", 900), text(1690, 170, "WIN RATE", 20, "#d6dfef", 800));
     const clubName = (matches[0].clubs?.[String(clubId)]?.details?.name || "CLUB").toUpperCase();
     lines.push(text(70, 94, "SESSION RECAP", 28, "#29c9ff", 900), text(70, 180, `${clubName.slice(0, 15)}${clubName.length > 15 ? "…" : ""}`, 74, "#f6f8ff", 900), text(70, 218, `${date}  ·  ${matchesCount} MATCHES`, 26, "#d6dfef", 800));
     headers.forEach(([name, x]) => lines.push(text(x, 345, name, 18, "#becbe0", 900, "middle")));
