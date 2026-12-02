@@ -11,21 +11,30 @@ function attributesFor(overall, position, archetype, seed = "potn") {
     const hash = crypto.createHash("sha256").update(String(seed)).digest();
     let cursor = 0;
     const random = () => ((hash[cursor++ % hash.length] || 0) + 0.5) / 256;
+    const normalizedPosition = /GK|KEEP|GOAL/i.test(String(position)) ? "GK"
+        : /DEF|BACK|CB|LB|RB/i.test(String(position)) ? "DEF"
+            : /ATT|FORW|ST|CF|LW|RW/i.test(String(position)) ? "ATT" : "MDF";
     const profiles = {
-        GK: [8, 8, 25, 16, 10, 28],
-        ATT: [13, 15, 2, 11, -18, -3],
-        MDF: [3, 1, 11, 7, -4, 3],
-        DEF: [0, -8, 1, -3, 14, 10]
+        GK: [5, 2, -9, 4, -14, 6],
+        ATT: [6, 4, -6, 2, -20, -6],
+        MDF: [-5, -11, 6, -2, -7, -5],
+        DEF: [-21, -23, -10, -15, 7, 1]
     };
-    const archetypeBoost = /finisher|box predator|goal machine/i.test(archetype) ? [1, 5, -1, 1, -3, 1]
-        : /maestro|creator|engine|creative/i.test(archetype) ? [0, -1, 5, 3, -1, 0]
-            : /boss|progressor|defensive|rock|stopper/i.test(archetype) ? [-1, -2, 0, -2, 5, 4]
-                : [0, 0, 0, 0, 0, 0];
-    const base = Math.max(68, Math.min(97, Math.round(Number(overall) || 75)));
-    const labels = ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"];
+    const goalkeeperBoost = /shot.?stop|sweeper.?keeper/i.test(archetype)
+        ? (/sweeper/i.test(archetype) ? [1, 0, 8, 1, 6, 2] : [6, 7, -4, 7, -6, 8])
+        : null;
+    const archetypeBoost = normalizedPosition === "GK" && goalkeeperBoost ? goalkeeperBoost
+        : /finisher|box predator|goal machine/i.test(archetype) ? [1, 5, -1, 1, -3, 1]
+            : /maestro|creator|engine|creative/i.test(archetype) ? [0, -1, 5, 3, -1, 0]
+                : /boss|progressor|defensive|rock|stopper/i.test(archetype) ? [-1, -2, 0, -2, 5, 4]
+                    : [0, 0, 0, 0, 0, 0];
+    const base = Math.max(62, Math.min(97, Math.round(Number(overall) || 75))) - 8;
+    const labels = normalizedPosition === "GK"
+        ? ["DIV", "HAN", "KIC", "REF", "SPD", "POS"]
+        : ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"];
     return labels.map((label, index) => ({
         label,
-        value: Math.max(48, Math.min(99, base + profiles[position] [index] + archetypeBoost[index] + Math.round(random() * 10 - 5)))
+        value: Math.max(48, Math.min(99, base + profiles[normalizedPosition][index] + archetypeBoost[index] + Math.round(random() * 10 - 5)))
     }));
 }
 
@@ -45,6 +54,7 @@ function baseSvg() {
         <path d="M45 820 C278 674 521 696 800 454 L830 570 C550 813 331 819 83 980Z" fill="#ef481b" opacity=".7"/>
         <path d="M64 850 L738 850 L760 1100 L40 1100Z" fill="url(#shade)"/>
         <circle cx="400" cy="178" r="94" fill="none" stroke="#ffd743" stroke-opacity=".42" stroke-width="3"/>
+        <rect x="200" y="219" width="400" height="522" rx="36" fill="#080d17"/>
       </g>
       <path d="M400 24 C433 72 454 79 494 49 C562 54 622 94 706 130 L738 171 L730 900 C723 1011 644 1050 400 1080 C156 1050 77 1011 70 900 L62 171 L94 130 C178 94 238 54 306 49 C346 79 367 72 400 24Z" fill="none" stroke="#ffdc43" stroke-width="4"/>
     </svg>`);
@@ -71,8 +81,8 @@ function overlaySvg({ name, position, archetype, overall, attributes, clubName, 
     const teamName = String(clubName || "FC VALENZA").toUpperCase().slice(0, 17);
     const shortSub = String(subtitle || "PLAYER OF THE NIGHT").toUpperCase().slice(0, 28);
     return Buffer.from(`<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-      <defs><linearGradient id="photoFade" x2="0" y2="1"><stop stop-color="#070c14" stop-opacity="0"/><stop offset=".7" stop-color="#16071b" stop-opacity=".04"/><stop offset="1" stop-color="#16071b" stop-opacity=".93"/></linearGradient></defs>
-      <rect x="195" y="214" width="410" height="532" rx="44" fill="#ffcb36" opacity=".85"/>
+      <defs><linearGradient id="photoFade" x2="0" y2="1"><stop stop-color="#070c14" stop-opacity="0"/><stop offset=".7" stop-color="#16071b" stop-opacity=".03"/><stop offset="1" stop-color="#16071b" stop-opacity=".5"/></linearGradient></defs>
+      <rect x="195" y="214" width="410" height="532" rx="44" fill="none" stroke="#ffcb36" stroke-width="10"/>
       <rect x="200" y="219" width="400" height="522" rx="36" fill="url(#photoFade)"/>
       <path d="M400 24 C433 72 454 79 494 49 C562 54 622 94 706 130 L738 171 L730 900 C723 1011 644 1050 400 1080 C156 1050 77 1011 70 900 L62 171 L94 130 C178 94 238 54 306 49 C346 79 367 72 400 24Z" fill="none" stroke="#ffe35b" stroke-width="8"/>
       <text x="400" y="142" text-anchor="middle" font-family="Arial" font-size="25" font-weight="900" letter-spacing="2" fill="#fff6dc">${esc(shortSub)}</text>
