@@ -398,7 +398,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
         ...(hasValue("keypasses") ? [{ label: "KP", key: "keypasses" }] : []),
         ...(hasValue("tackleAttempts") || hasValue("tackles") ? [{ label: "TKL", key: "tackles" }] : []),
         ...(hasValue("interceptions") ? [{ label: "INT", key: "interceptions" }] : []),
-        ...(hasValue("saves") ? [{ label: "SAV", key: "saves" }] : []),
+        { label: "SAV", key: "saves" },
         { label: "RTG", key: "rating" }
     ];
     const statsStart = 1084;
@@ -431,7 +431,8 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
             table.push(`<rect x="696" y="${rowY - (compact ? 15 : 17)}" width="48" height="${compact ? 16 : 20}" rx="5" fill="${c}"/>`, text(720, rowY - 2, section.group, { size: compact ? 10 : 12, weight: 950, anchor: "middle", fill: "#07101c" }));
             table.push(rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 22, { size: fontSize, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }));
             statColumns.forEach((column, i) => {
-                const value = column.key === "passes" ? row.passes
+                const value = column.key === "saves" && roleOf(row.position) !== "GK" ? "—"
+                    : column.key === "passes" ? row.passes
                     : column.key === "passAccuracy" ? (row.hasPassData ? `${row.passAccuracy}%` : "—")
                         : column.key === "tackles" ? (row.hasTackleData ? row.tackles : "—")
                             : row[column.key];

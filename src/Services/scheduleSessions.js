@@ -1589,17 +1589,26 @@ async function cleanupSession(client, session) {
         return;
     }
 
-    const channel =
-        await guild.channels.fetch(session.channel_id).catch(() => null);
+    const channel = await guild.channels.fetch(session.channel_id).catch(err => {
+        if (err?.code === 10003) return null; // Channel was deleted.
+        console.error(`Could not access scheduled-session channel ${session.channel_id}:`, err.message);
+        return undefined;
+    });
+
+    // Keep the database row so the next cleanup pass can retry if permissions
+    // or Discord are temporarily preventing deletion.
+    if (channel === undefined) return;
 
     if (channel && session.message_id) {
-        const message =
-            await channel.messages.fetch(session.message_id).catch(() => null);
-
-        if (message) {
-            await message.edit({
-                components: []
-            }).catch(() => {});
+        try {
+            const message = await channel.messages.fetch(session.message_id).catch(err => {
+                if (err?.code === 10008) return null; // Already deleted.
+                throw err;
+            });
+            if (message) await message.delete();
+        } catch (err) {
+            console.error(`Could not delete scheduled-session message ${session.message_id}:`, err.message);
+            return;
         }
     }
 
@@ -1642,7 +1651,9 @@ async function cleanupExpiredSessions(client = clientRef) {
 
     for (const row of rows) {
         if (Date.now() >= Number(row.ends_at || row.starts_at) + Number(row.recurrence_delete_minutes || 0) * 60000) {
-            await cleanupSession(client, row);
+            await cleanupSession(client, row).catch(err => {
+                console.error(`Scheduled-session cleanup failed for ${row.session_id}:`, err.message);
+            });
         }
     }
 }
