@@ -280,6 +280,20 @@ client.on(
             }
 
             if (interaction.isStringSelectMenu()) {
+                const potn = require("./Services/potn");
+                if (interaction.customId.startsWith("potn_gamertag:")) {
+                    await potn.handlePotnGamertagSelect(interaction);
+                    return;
+                }
+                if (interaction.customId.startsWith("potn_pick_position:")) {
+                    await potn.handlePotnManualPositionSelect(interaction);
+                    return;
+                }
+                if (interaction.customId.startsWith("potn_position_adjust:")) {
+                    await potn.handlePotnPositionAdjust(interaction);
+                    return;
+                }
+
                 if (interaction.customId === "music_playlist_select") {
                     const command = client.commands.get("music");
                     await command?.handlePlaylistSelect?.(interaction);

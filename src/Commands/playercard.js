@@ -5,7 +5,7 @@ const path = require("path");
 const db = require("../Utils/db");
 const eaApi = require("../Services/eaApi");
 const archetypes = require("../Utils/archetypes");
-const { buildFutPlayerCard } = require("../Services/futPlayerCard");
+const { buildFutPlayerCard, displayCardName } = require("../Services/futPlayerCard");
 const { getCrestUrl } = require("../Services/crests");
 const FUT_BASE_PATH = path.join(__dirname, "../assets/playercards/fut-gold-base-transparent.png");
 
@@ -68,10 +68,16 @@ function latestPlayer(matches, clubId, name, playerId) {
 
 function cardInfo(player, stats) {
     const overall = Math.min(99, Math.max(1, Math.round(number(player?.proOverall || 0)) || 75));
-    const rawPosition = player?.favoritePosition || player?.proPos || stats?.pos || "Player";
-    const position = /goal/i.test(rawPosition) ? "GK" : /def/i.test(rawPosition) ? "CB" : /forw/i.test(rawPosition) ? "ST" : "CM";
+    const rawPosition = String(stats?.pos || player?.favoritePosition || "").toUpperCase();
+    const position = /GK|KEEP|GOAL/.test(rawPosition) ? "GK"
+        : /LB/.test(rawPosition) ? "LB" : /RB/.test(rawPosition) ? "RB"
+            : /CB|DEF|BACK/.test(rawPosition) ? "CB"
+                : /CDM/.test(rawPosition) ? "CDM" : /CAM/.test(rawPosition) ? "CAM"
+                    : /LM/.test(rawPosition) ? "LM" : /RM/.test(rawPosition) ? "RM"
+                        : /LW/.test(rawPosition) ? "LW" : /RW/.test(rawPosition) ? "RW"
+                            : /ST|CF|ATT|FORW/.test(rawPosition) ? "ST" : "CM";
     const archetype = stats?.archetype || archetypes[String(stats?.archetypeid)] || "Unconfirmed";
-    const name = player?.name || stats?.playername || "Player";
+    const name = displayCardName(player?.name || stats?.playername || "Player");
     return { overall, position, archetype, name };
 }
 
@@ -170,12 +176,13 @@ module.exports = {
                 : null);
             const crestUrl = await getCrestUrl(club.club_id).catch(() => null);
             const clubBadgeBuffer = await imageBuffer(crestUrl);
+            const info = cardInfo(player || { name: requested }, cardStats);
             const card = await buildFutPlayerCard({
-                name: player?.name || requested,
-                position: cardInfo(player || { name: requested }, cardStats).position,
-                positionGroup: /GK|KEEP|GOAL/.test(String(cardStats?.pos || "").toUpperCase()) ? "GK" : /DEF|CB|LB|RB|BACK/.test(String(cardStats?.pos || "").toUpperCase()) ? "DEF" : /ATT|ST|CF|LW|RW|FORW/.test(String(cardStats?.pos || "").toUpperCase()) ? "ATT" : "MDF",
-                archetype: cardInfo(player || { name: requested }, cardStats).archetype,
-                overall: cardInfo(player || { name: requested }, cardStats).overall,
+                name: info.name,
+                position: info.position,
+                positionGroup: info.position,
+                archetype: info.archetype,
+                overall: info.overall,
                 seed: `${club.club_id}:${stats?.playername || requested}`,
                 clubName: club.club_name || "FC VALENZA",
                 photoBuffer: photoForCard,

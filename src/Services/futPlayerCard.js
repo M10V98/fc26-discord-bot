@@ -7,13 +7,19 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&apos;"
 }[char]));
 
+function displayCardName(value) {
+    const name = String(value || "PLAYER").trim();
+    return /^ll\s+m10\s+ll$/i.test(name) ? "II M10 II" : name;
+}
+
 function attributesFor(overall, position, archetype, seed = "potn") {
     const hash = crypto.createHash("sha256").update(String(seed)).digest();
     let cursor = 0;
     const random = () => ((hash[cursor++ % hash.length] || 0) + 0.5) / 256;
-    const normalizedPosition = /GK|KEEP|GOAL/i.test(String(position)) ? "GK"
-        : /DEF|BACK|CB|LB|RB/i.test(String(position)) ? "DEF"
-            : /ATT|FORW|ST|CF|LW|RW/i.test(String(position)) ? "ATT" : "MDF";
+    const exactPosition = String(position || "MDF").toUpperCase();
+    const normalizedPosition = /GK|KEEP|GOAL/.test(exactPosition) ? "GK"
+        : /DEF|BACK|CB|LB|RB/.test(exactPosition) ? "DEF"
+            : /ATT|FORW|ST|CF|LW|RW/.test(exactPosition) ? "ATT" : "MDF";
     const profiles = {
         GK: [5, 2, -9, 4, -14, 6],
         ATT: [6, 4, -6, 2, -20, -6],
@@ -24,17 +30,29 @@ function attributesFor(overall, position, archetype, seed = "potn") {
         ? (/sweeper/i.test(archetype) ? [1, 0, 8, 1, 6, 2] : [6, 7, -4, 7, -6, 8])
         : null;
     const archetypeBoost = normalizedPosition === "GK" && goalkeeperBoost ? goalkeeperBoost
-        : /finisher|box predator|goal machine/i.test(archetype) ? [1, 5, -1, 1, -3, 1]
-            : /maestro|creator|engine|creative/i.test(archetype) ? [0, -1, 5, 3, -1, 0]
-                : /boss|progressor|defensive|rock|stopper/i.test(archetype) ? [-1, -2, 0, -2, 5, 4]
-                    : [0, 0, 0, 0, 0, 0];
+        : /finisher|box predator|goal machine/i.test(archetype) ? [3, 7, -2, 2, -5, 1]
+            : /target/i.test(archetype) ? [-3, 5, -2, -3, -2, 8]
+                : /magician|spark/i.test(archetype) ? [5, 1, 1, 7, -5, -2]
+                    : /maestro|creator/i.test(archetype) ? [-1, -1, 7, 4, -2, 0]
+                        : /recycler/i.test(archetype) ? [-3, -4, 7, 0, 3, 1]
+                            : /marauder/i.test(archetype) ? [5, 2, -2, 2, 3, 5]
+                                : /progressor/i.test(archetype) ? [1, -1, 5, 3, 2, 2]
+                                    : /boss|disruptor/i.test(archetype) ? [-2, -3, 0, -3, 7, 6]
+                                        : [0, 0, 0, 0, 0, 0];
+    const positionBoosts = {
+        CB: [-7, -6, -3, -6, 6, 6], LB: [4, -6, 0, 2, 3, 2], RB: [4, -6, 0, 2, 3, 2],
+        CDM: [-3, -4, 3, 0, 5, 3], CM: [-1, -3, 3, 1, 0, 0], CAM: [1, 2, 4, 3, -3, -1], LM: [3, -2, 1, 3, -2, 0],
+        RM: [3, -2, 1, 3, -2, 0], LW: [5, 2, -1, 5, -5, -1], RW: [5, 2, -1, 5, -5, -1], ST: [2, 5, -2, 1, -5, 2],
+        CF: [1, 4, 1, 2, -4, 2]
+    };
+    const positionBoost = positionBoosts[exactPosition] || [0, 0, 0, 0, 0, 0];
     const base = Math.max(62, Math.min(97, Math.round(Number(overall) || 75))) - 8;
     const labels = normalizedPosition === "GK"
         ? ["DIV", "HAN", "KIC", "REF", "SPD", "POS"]
         : ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"];
     return labels.map((label, index) => ({
         label,
-        value: Math.max(48, Math.min(99, base + profiles[normalizedPosition][index] + archetypeBoost[index] + Math.round(random() * 10 - 5)))
+        value: Math.max(48, Math.min(99, base + profiles[normalizedPosition][index] + archetypeBoost[index] + positionBoost[index] + Math.round(random() * 10 - 5)))
     }));
 }
 
@@ -77,7 +95,7 @@ function overlaySvg({ name, position, archetype, overall, attributes, clubName, 
         const x = 111 + col * 116;
         return `<text x="${x}" y="898" text-anchor="middle" font-family="Arial" font-size="23" font-weight="800" fill="#fff4d6">${esc(stat.label)}</text><text x="${x}" y="942" text-anchor="middle" font-family="Arial" font-size="40" font-weight="900" fill="#ffffff">${stat.value}</text>`;
     }).join("");
-    const playerName = String(name || "PLAYER").toUpperCase().slice(0, 17);
+    const playerName = displayCardName(name).toUpperCase().slice(0, 17);
     const teamName = String(clubName || "FC VALENZA").toUpperCase().slice(0, 17);
     const shortSub = String(subtitle || "PLAYER OF THE NIGHT").toUpperCase().slice(0, 28);
     return Buffer.from(`<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
@@ -103,7 +121,7 @@ function overlaySvg({ name, position, archetype, overall, attributes, clubName, 
 async function buildFutPlayerCard(options = {}) {
     const attributes = options.attributes || attributesFor(
         options.overall,
-        options.positionGroup || "MDF",
+        options.position || options.positionGroup || "MDF",
         options.archetype,
         options.seed || options.name
     );
@@ -121,4 +139,4 @@ async function buildFutPlayerCard(options = {}) {
         .composite(layers).png().toBuffer();
 }
 
-module.exports = { buildFutPlayerCard, attributesFor };
+module.exports = { buildFutPlayerCard, attributesFor, displayCardName };

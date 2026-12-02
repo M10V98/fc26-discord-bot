@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require("discord.js");
 const db = require("../Utils/db");
 const eaApi = require("../Services/eaApi");
-const { proposeFriendlyPotnSession } = require("../Services/potn");
+const { startPotnPlayerSelection } = require("../Services/potn");
 const { canUseAdminCommands } = require("../Utils/permissions");
 const { isFriendly } = require("../Utils/matchScore");
 
@@ -19,7 +19,6 @@ module.exports = {
         .setName("potn")
         .setDescription("Nominate a Player of the Night for manager approval")
         .addStringOption(option => option.setName("session").setDescription("Choose a saved AutoMode session").addChoices(...SESSION_CHOICES))
-        .addUserOption(option => option.setName("player").setDescription("Manually nominate a linked player from that session"))
         .addIntegerOption(option => option.setName("hours").setDescription("Without a saved session, use friendly matches from this many hours").addChoices(
             { name: "Last 2 hours", value: 2 }, { name: "Last 4 hours", value: 4 }, { name: "Last 8 hours", value: 8 },
             { name: "Last 12 hours", value: 12 }, { name: "Last 24 hours", value: 24 }
@@ -31,7 +30,6 @@ module.exports = {
         if (!club) return interaction.editReply("No club is linked yet. Ask a manager to use `/club server add`.");
 
         const requestedSession = interaction.options.getString("session");
-        const selectedUser = interaction.options.getUser("player");
         const hours = interaction.options.getInteger("hours") || 8;
         let parsed = [];
         let startedAt = Date.now();
@@ -55,7 +53,7 @@ module.exports = {
                 [interaction.guild.id, String(club.club_id), ...ids.map(String)]
             );
             parsed = rows.map(row => { try { return JSON.parse(row.match_json); } catch { return null; } }).filter(Boolean);
-            proposalId = `potn-${interaction.guild.id}-${club.club_id}-${startedAt}`;
+            proposalId = `potn-manual-${interaction.guild.id}-${club.club_id}-${startedAt}-${Date.now()}`;
             const date = new Date(Number(savedSession.ended_at) * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
             sessionDescription = `${SESSION_CHOICES[offset]?.name || "Saved session"} · ${date}`;
         } else {
@@ -73,16 +71,11 @@ module.exports = {
 
         const friendlies = parsed.filter(match => isFriendly(match, club.club_id));
         if (!friendlies.length) return interaction.editReply("No friendly matches were found in that session. Competitive matches are excluded from Player of the Night.");
-        try {
-            const proposed = await proposeFriendlyPotnSession(interaction.client, interaction.guild.id, club.club_id, friendlies, {
-                playerDiscordId: selectedUser?.id,
-                proposalId,
-                startedAt
-            });
-            if (!proposed) return interaction.editReply("I couldn't create a nomination. That session may already have a proposal.");
-            return interaction.editReply(`Nomination sent to VIP-CHAT for manager approval: **${proposed.name}** · **${proposed.performanceIndex.toFixed(1)} PI** · ${friendlies.length} friendly match${friendlies.length === 1 ? "" : "es"} (${sessionDescription}).`);
-        } catch (error) {
-            return interaction.editReply(error.message || "I couldn't send the nomination to VIP-CHAT. Check my access to the approval and POTN channels.");
-        }
+        return startPotnPlayerSelection(interaction, friendlies, {
+            clubId: club.club_id,
+            proposalId,
+            startedAt,
+            sessionDescription: `${sessionDescription} · ${friendlies.length} friendly ${friendlies.length === 1 ? "match" : "matches"}`
+        });
     }
 };
