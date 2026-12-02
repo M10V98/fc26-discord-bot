@@ -280,6 +280,16 @@ client.on(
             }
 
             if (interaction.isStringSelectMenu()) {
+                const playerCard = client.commands.get("playercard");
+                if (interaction.customId.startsWith("playercard_gamertag:")) {
+                    await playerCard?.handleGamertagSelect?.(interaction);
+                    return;
+                }
+                if (interaction.customId.startsWith("playercard_position:")) {
+                    await playerCard?.handlePositionSelect?.(interaction);
+                    return;
+                }
+
                 const potn = require("./Services/potn");
                 if (interaction.customId.startsWith("potn_gamertag:")) {
                     await potn.handlePotnGamertagSelect(interaction);
