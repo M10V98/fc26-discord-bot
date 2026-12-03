@@ -246,9 +246,8 @@ function buildRows(players) {
                 name: player.playername || "Player",
                 motm: player.mom === "1",
                 badges: badges.join(" "),
-                position:
-                    `${titleCase(position)} ` +
-                    `${archetypes[player.archetypeid] || ""}`.trim(),
+                position: titleCase(position),
+                archetype: player.archetype || archetypes[String(player.archetypeid)] || "—",
                 rating: player.rating || "0.0",
                 goals: player.goals || "0",
                 shots: player.shots || "0",
@@ -404,7 +403,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
     const statsStart = 1084;
     const statsEnd = 1790;
     const statX = index => statColumns.length === 1 ? statsStart : statsStart + index * (statsEnd - statsStart) / (statColumns.length - 1);
-    const tableHeaders = [["PLAYER", 724, "start"], ["POS", 1007, "middle"], ...statColumns.map((column, index) => [column.label, statX(index), "middle"])];
+    const tableHeaders = [["PLAYER", 724, "start"], ["ARCHETYPE", 910, "middle"], ["POS", 1007, "middle"], ...statColumns.map((column, index) => [column.label, statX(index), "middle"])];
     const table = [
         ...tableHeaders.map(([label, x, anchor]) => text(x, 421, label, { size: 17, weight: 900, anchor, fill: "#c7d5e7" })),
         `<line x1="690" y1="434" x2="1840" y2="434" stroke="#3a5167" stroke-width="2"/>`
@@ -429,7 +428,11 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
             const fontSize = compact ? 13 : 16;
             table.push(`<rect x="680" y="${rowY - rowHeight + 4}" width="1170" height="${rowHeight}" fill="${active ? "rgba(255,207,82,.16)" : index % 2 ? "rgba(13,27,44,.76)" : "rgba(3,10,20,.65)"}" ${active ? 'stroke="#ffcf52" stroke-width="2"' : ""}/>`);
             table.push(`<rect x="696" y="${rowY - (compact ? 15 : 17)}" width="48" height="${compact ? 16 : 20}" rx="5" fill="${c}"/>`, text(720, rowY - 2, section.group, { size: compact ? 10 : 12, weight: 950, anchor: "middle", fill: "#07101c" }));
-            table.push(rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 22, { size: fontSize, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }));
+            table.push(
+                rowText(758, rowY, `${active ? "★ " : ""}${row.name}`, 14, { size: compact ? 12 : 15, weight: active ? 900 : 750, fill: active ? "#ffcf52" : "#f5f8ff" }),
+                rowText(870, rowY, row.archetype || "—", 15, { size: compact ? 9 : 11, weight: 750, fill: "#65d9ff" }),
+                text(1007, rowY, truncate(row.position || "—", 7), { size: compact ? 10 : 12, weight: 800, anchor: "middle", fill: "#c7d5e7" })
+            );
             statColumns.forEach((column, i) => {
                 const value = column.key === "saves" && roleOf(row.position) !== "GK" ? "—"
                     : column.key === "passes" ? row.passes
