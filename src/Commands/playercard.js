@@ -38,14 +38,42 @@ function footballerSearchName(value) {
 
 async function footballerPhoto(name) {
     if (!name) return null;
-    // Search the footballer's encyclopedia page, rather than Commons files.
-    // Commons file search can return unrelated club and stadium photographs.
-    const url = "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=" +
-        encodeURIComponent(footballerSearchName(name)) +
-        "&gsrnamespace=0&gsrlimit=1&prop=pageimages&pithumbsize=900&format=json";
-    const response = await fetch(url, {
+    const searchName = footballerSearchName(name);
+    const tokens = searchName.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+    const surname = tokens[tokens.length - 1] || "";
+    const queries = [`${searchName} football match`, `${searchName} goal celebration`, `${searchName} football action`];
+    const results = await Promise.all(queries.map(async query => {
+        const params = new URLSearchParams({
+            action: "query", generator: "search", gsrsearch: query, gsrnamespace: "6", gsrwhat: "text",
+            gsrlimit: "8", prop: "imageinfo", iiprop: "url", iiurlwidth: "900", format: "json"
+        });
+        const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, {
+            headers: { "User-Agent": "FCValenza-App/1.0 (player cards; action-photo search)" },
+            signal: AbortSignal.timeout(5000)
+        }).catch(() => null);
+        const json = response?.ok ? await response.json().catch(() => null) : null;
+        return Object.values(json?.query?.pages || {}).flatMap(page => {
+            const title = String(page.title || "");
+            const normalizedTitle = title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ");
+            if (surname.length >= 3 && !normalizedTitle.includes(surname)) return [];
+            const image = page.imageinfo?.[0]?.thumburl || page.imageinfo?.[0]?.url;
+            if (!image) return [];
+            const score = tokens.filter(token => normalizedTitle.includes(token)).length * 4 +
+                (/goal|celebrat|match|action|shoot|play|football|game/i.test(title) ? 3 : 0);
+            return [{ image, score }];
+        });
+    }));
+    const actionPhoto = results.flat().sort((a, b) => b.score - a.score)[0]?.image;
+    if (actionPhoto) return actionPhoto;
+
+    // If Commons has no relevant action photo, fall back to the footballer's encyclopedia thumbnail.
+    const params = new URLSearchParams({
+        action: "query", generator: "search", gsrsearch: searchName, gsrnamespace: "0", gsrwhat: "text",
+        gsrlimit: "1", prop: "pageimages", pithumbsize: "900", format: "json"
+    });
+    const response = await fetch(`https://en.wikipedia.org/w/api.php?${params}`, {
         headers: { "User-Agent": "FCValenza-App/1.0 (player cards)" },
-        signal: AbortSignal.timeout(8000)
+        signal: AbortSignal.timeout(6000)
     }).catch(() => null);
     const json = response?.ok ? await response.json().catch(() => null) : null;
     const page = Object.values(json?.query?.pages || {})[0];
@@ -73,7 +101,7 @@ function latestPlayer(matches, clubId, name, playerId) {
 }
 
 function cardInfo(player, stats, positionOverride) {
-    const overall = Math.min(99, Math.max(1, Math.round(number(player?.proOverall || 0)) || 75));
+    const overall = Math.min(99, Math.max(1, (Math.round(number(player?.proOverall || 0)) || 75) + 4));
     const rawPosition = String(positionOverride || stats?.pos || player?.favoritePosition || "").toUpperCase();
     const position = /GK|KEEP|GOAL/.test(rawPosition) ? "GK"
         : /LB/.test(rawPosition) ? "LB" : /RB/.test(rawPosition) ? "RB"

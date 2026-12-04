@@ -259,6 +259,7 @@ function buildRows(players) {
                 secondAssists: String(player.secondassists || player.secondAssists || 0),
                 passes,
                 tackles,
+                tackleAccuracy: percent(player.tacklesmade, player.tackleattempts),
                 tackleAttempts: String(player.tackleattempts || 0),
                 hasPassData,
                 hasTackleData,
@@ -395,7 +396,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
         ...(hasValue("passAttempts") ? [{ label: "PASS", key: "passes" }, { label: "PASS%", key: "passAccuracy" }] : []),
         ...(hasValue("minutes") ? [{ label: "MIN", key: "minutes" }] : []),
         ...(hasValue("keypasses") ? [{ label: "KP", key: "keypasses" }] : []),
-        ...(hasValue("tackleAttempts") || hasValue("tackles") ? [{ label: "TKL", key: "tackles" }] : []),
+        ...(hasValue("tackleAttempts") || hasValue("tackles") ? [{ label: "TKL", key: "tackles" }, { label: "TKL%", key: "tackleAccuracy" }] : []),
         ...(hasValue("interceptions") ? [{ label: "INT", key: "interceptions" }] : []),
         { label: "SAV", key: "saves" },
         { label: "RTG", key: "rating" }
@@ -438,6 +439,7 @@ function buildSvg(match, ourClubId, home, away, badgeStatus = {}) {
                     : column.key === "passes" ? row.passes
                     : column.key === "passAccuracy" ? (row.hasPassData ? `${row.passAccuracy}%` : "—")
                         : column.key === "tackles" ? (row.hasTackleData ? row.tackles : "—")
+                                : column.key === "tackleAccuracy" ? (row.hasTackleData ? `${row.tackleAccuracy}%` : "—")
                             : row[column.key];
                 table.push(text(statX(i), rowY, String(value ?? "—"), { size: compact ? 12 : 15, weight: column.key === "rating" ? 900 : 750, anchor: "middle", fill: column.key === "rating" ? (active ? "#ffcf52" : "#8bdcff") : "#f3f6fb" }));
             });

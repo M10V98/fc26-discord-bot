@@ -303,6 +303,18 @@ client.on(
                     await potn.handlePotnPositionAdjust(interaction);
                     return;
                 }
+                if (interaction.customId.startsWith("potn_vote_channel:")) {
+                    await potn.handlePotnVoteChannelSelect(interaction);
+                    return;
+                }
+                if (interaction.customId.startsWith("potn_vote_player:")) {
+                    await potn.handlePotnPublicVoteSelect(interaction);
+                    return;
+                }
+                if (interaction.customId.startsWith("potn_vote_position:")) {
+                    await potn.handlePotnVotePositionSelect(interaction);
+                    return;
+                }
 
                 if (interaction.customId === "music_playlist_select") {
                     const command = client.commands.get("music");
@@ -464,6 +476,10 @@ if (isAdminClaimMenu) {
             }
 
             if (interaction.isButton()) {
+                if (interaction.customId.startsWith("potn_vote:") || interaction.customId.startsWith("potn_vote_close:")) {
+                    await require("./Services/potn").handlePotnVoteButton(interaction);
+                    return;
+                }
                 if (interaction.customId.startsWith("potn_approve:") || interaction.customId.startsWith("potn_reject:") || interaction.customId.startsWith("potn_photo:")) {
                     await require("./Services/potn").handlePotnButton(interaction);
                     return;

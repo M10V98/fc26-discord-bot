@@ -72,15 +72,18 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
         if (ourGoals > oppGoals) wins++; else if (ourGoals < oppGoals) losses++; else draws++;
         for (const [id, raw] of Object.entries(match.players?.[String(clubId)] || {})) {
             const p = enrichPlayerStats(raw);
-            const row = players.get(id) || { id, name: p.playername || id, apps: 0, rating: 0, goals: 0, assists: 0, shots: 0, passes: 0, passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0, blocks: 0, saves: 0, cleanSheets: 0, motm: 0, roles: new Map() };
+            const row = players.get(id) || { id, name: p.playername || id, apps: 0, rating: 0, goals: 0, assists: 0, shots: 0, passes: 0, passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0, blocks: 0, saves: 0, cleanSheets: 0, motm: 0, roles: new Map(), positions: new Map() };
             row.apps++; row.rating += n(p.rating); row.goals += n(p.goals); row.assists += n(p.assists); row.shots += n(p.shots); row.passes += n(p.passesmade); row.passAttempts += n(p.passattempts); row.tackles += n(p.tacklesmade); row.tackleAttempts += n(p.tackleattempts); row.interceptions += n(p.interceptions); row.dribbles += n(p.dribbles); row.blocks += n(p.blocks); row.saves += saves(p); row.cleanSheets += oppGoals === 0 ? 1 : 0; row.motm += p.mom === "1" ? 1 : 0;
-            const group = positionGroup(p.pos); row.roles.set(group, (row.roles.get(group) || 0) + 1); players.set(id, row);
+            const group = positionGroup(p.pos); row.roles.set(group, (row.roles.get(group) || 0) + 1);
+            const position = String(p.pos || "").toUpperCase(); if (position) row.positions.set(position, (row.positions.get(position) || 0) + 1);
+            players.set(id, row);
         }
     }
-    const squad = [...players.values()].map(p => {
+    const squad = [...players.values()].filter(p => p.apps >= 2).map(p => {
         const group = [...p.roles].sort((a, b) => b[1] - a[1])[0]?.[0] || positionGroup("MDF");
-        const scored = scoreRow({ ...p, group });
-        return { ...scored, pi: scored.score };
+        const position = [...p.positions.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+        const scored = scoreRow({ ...p, group, position });
+        return { ...scored, group, position, pi: scored.score };
     }).sort((a, b) => b.pi - a.pi);
     const sessionKey = `${guildId}:${clubId}:${startSeconds}`;
     const mvp = squad[0];

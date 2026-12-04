@@ -41,13 +41,30 @@ function scoreRow(row) {
     const avgD = perAppearance("dribbles");
     const passAttempts = n(row.passAttempts);
     const passPct = passAttempts > 0 ? Math.max(0, Math.min(1, n(row.passes) / passAttempts)) : 0;
-    const contribution = avgG * 1.7 + avgA * 1.45;
+    const tackleAttempts = n(row.tackleAttempts);
+    const tacklePct = tackleAttempts > 0 ? Math.max(0, Math.min(1, n(row.tackles) / tackleAttempts)) : 0;
+    const position = String(row.position || [...(row.positions || new Map()).entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "").toUpperCase();
+    const isKeeper = row.group === "GK" || /GK|KEEP/.test(position);
+    const isCentreBack = /CB|CENTRE.?BACK|CENTER.?BACK/.test(position);
+    const isFullback = /LB|RB|LWB|RWB|FULL.?BACK/.test(position);
+    const isHoldingMid = /CDM|DEFENSIVE.?MID/.test(position);
+    const isCentralMid = /(^|\b)CM(\b|$)|CENTRAL.?MID/.test(position);
+    const isAttackingMid = /CAM|ATTACKING.?MID/.test(position);
+    const isWide = /LM|RM|LW|RW|WINGER|WIDE/.test(position);
+    const isForward = /ST|CF|STRIKER|FORWARD/.test(position);
+    const goalWeight = isKeeper ? 0.35 : isCentreBack ? 0.85 : isFullback ? 1.05 : isHoldingMid ? 1.2 : isCentralMid ? 1.4 : isAttackingMid ? 1.6 : isWide ? 1.75 : isForward ? 1.9 : 1.35;
+    const assistWeight = isKeeper ? 0.65 : isCentreBack ? 1.1 : isFullback ? 1.3 : isHoldingMid ? 1.5 : isCentralMid ? 1.65 : isAttackingMid ? 1.8 : isWide ? 1.75 : isForward ? 1.6 : 1.45;
+    const contribution = avgG * goalWeight + avgA * assistWeight;
+    const passWeight = isKeeper ? 0.9 : isCentreBack ? 2.2 : isFullback ? 2.25 : isHoldingMid ? 2.6 : isCentralMid ? 2.5 : isAttackingMid ? 2.2 : isWide ? 1.8 : isForward ? 1.5 : 2;
+    const tackleWeight = isKeeper ? 0.2 : isCentreBack ? 1.8 : isFullback ? 1.6 : isHoldingMid ? 1.6 : isCentralMid ? 1.25 : isAttackingMid ? 0.75 : isWide ? 0.55 : isForward ? 0.3 : 1;
+    const passingScore = passPct * Math.min(1, passAttempts / 10) * passWeight;
+    const tackleScore = tacklePct * Math.min(1, tackleAttempts / 3) * tackleWeight;
     let roleScore;
-    if (row.group === "GK") roleScore = avgS * 1.3 + avg * 2 + perAppearance("cleanSheets") * 4;
-    else if (row.group === "DEF") roleScore = avgT * 0.45 + avgI * 0.5 + perAppearance("cleanSheets") * 3 + avg * 2;
-    else if (row.group === "ATT") roleScore = contribution * 1.6 + avgD * 0.12 + avg * 1.6;
-    else roleScore = contribution * 1.15 + avgT * 0.22 + avgI * 0.2 + avgD * 0.08 + avg * 1.8;
-    const rawScore = 55 + roleScore * 1.6 + passPct * 2;
+    if (row.group === "GK") roleScore = avgS * 1.3 + avg * 2 + perAppearance("cleanSheets") * 4 + contribution * 0.25;
+    else if (row.group === "DEF") roleScore = avgT * 0.45 + avgI * 0.5 + perAppearance("cleanSheets") * 3 + avg * 2 + contribution * 0.5;
+    else if (row.group === "ATT") roleScore = contribution * 1.65 + avgD * 0.12 + avg * 1.6;
+    else roleScore = contribution * 1.2 + avgT * 0.22 + avgI * 0.2 + avgD * 0.08 + avg * 1.8;
+    const rawScore = 55 + roleScore * 1.6 + passingScore + tackleScore;
     const score = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, rawScore)) : 0;
     return { ...row, avgRating: avg, score };
 }
@@ -74,8 +91,8 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
             const row = players.get(key) || {
                 id: key, name: p.playername || key, apps: 0, rating: 0,
                 goals: 0, assists: 0, shots: 0, saves: 0, passes: 0,
-                passAttempts: 0, tackles: 0, interceptions: 0, dribbles: 0,
-                cleanSheets: 0, wins: 0, motm: 0, groups: new Map()
+                passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0,
+                cleanSheets: 0, wins: 0, motm: 0, groups: new Map(), positions: new Map()
             };
             row.apps++;
             row.rating += n(p.rating);
@@ -86,6 +103,7 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
             row.passes += n(p.passesmade);
             row.passAttempts += n(p.passattempts);
             row.tackles += n(p.tacklesmade);
+            row.tackleAttempts += n(p.tackleattempts);
             row.interceptions += n(p.interceptions);
             row.dribbles += n(p.dribbles);
             row.cleanSheets += goalsAgainst === 0 ? 1 : 0;
@@ -93,6 +111,8 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
             row.motm += p.mom === "1" ? 1 : 0;
             const group = positionGroup(p.pos);
             row.groups.set(group, (row.groups.get(group) || 0) + 1);
+            const pos = String(p.pos || "").toUpperCase();
+            if (pos) row.positions.set(pos, (row.positions.get(pos) || 0) + 1);
             players.set(key, row);
         }
     }
@@ -100,7 +120,8 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
         .filter(row => row.apps >= MIN_APPS)
         .map(row => {
             const group = [...row.groups.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "MDF";
-            return { ...scoreRow({ ...row, group }), group };
+            const position = [...row.positions.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+            return { ...scoreRow({ ...row, group, position }), group, position };
         })
         .sort((a, b) => b.score - a.score || b.apps - a.apps || b.avgRating - a.avgRating);
     const pick = rows => rows.filter(row => !picked.has(row.id)).sort((a, b) => b.score - a.score)[0] || null;

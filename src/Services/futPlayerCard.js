@@ -46,7 +46,7 @@ function attributesFor(overall, position, archetype, seed = "potn") {
         CF: [1, 4, 1, 2, -4, 2]
     };
     const positionBoost = positionBoosts[exactPosition] || [0, 0, 0, 0, 0, 0];
-    const base = Math.max(62, Math.min(97, Math.round(Number(overall) || 75))) - 8;
+    const base = Math.max(62, Math.min(97, Math.round(Number(overall) || 75))) - 2;
     const labels = normalizedPosition === "GK"
         ? ["DIV", "HAN", "KIC", "REF", "SPD", "POS"]
         : ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"];

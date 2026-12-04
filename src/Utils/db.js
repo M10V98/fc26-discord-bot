@@ -247,6 +247,31 @@ CREATE TABLE IF NOT EXISTS active_check_states (
     )
     `,
     `
+    CREATE TABLE IF NOT EXISTS potn_public_polls (
+        poll_id TEXT PRIMARY KEY,
+        guild_id TEXT NOT NULL,
+        source_match_id TEXT NOT NULL,
+        channel_id TEXT NOT NULL,
+        message_id TEXT,
+        candidates_json TEXT NOT NULL DEFAULT '[]',
+        winner_player_id TEXT,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at INTEGER NOT NULL,
+        closed_at INTEGER,
+        UNIQUE (guild_id, source_match_id)
+    )
+    `,
+    `
+    CREATE TABLE IF NOT EXISTS potn_public_votes (
+        poll_id TEXT NOT NULL,
+        guild_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (poll_id, user_id)
+    )
+    `,
+    `
     CREATE TABLE IF NOT EXISTS polls (
         poll_id TEXT PRIMARY KEY,
         guild_id TEXT,
