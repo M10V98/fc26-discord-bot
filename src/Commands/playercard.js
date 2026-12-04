@@ -54,9 +54,21 @@ async function footballerPhoto(name) {
 
 async function imageBuffer(url) {
     if (!url) return null;
-    const response = await fetch(url, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+    const response = await fetch(url, {
+        headers: { "User-Agent": "FCValenza-App/1.0 (player card images)" },
+        signal: AbortSignal.timeout(10000)
+    }).catch(() => null);
     if (!response?.ok) return null;
-    return Buffer.from(await response.arrayBuffer());
+    const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.startsWith("image/")) return null;
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length || buffer.length > 10 * 1024 * 1024) return null;
+    try {
+        const metadata = await sharp(buffer).metadata();
+        return metadata.width && metadata.height ? buffer : null;
+    } catch {
+        return null;
+    }
 }
 
 function latestPlayer(matches, clubId, name, playerId) {
@@ -163,6 +175,9 @@ async function createPlayerCard(client, guildId, club, player, position, options
     const info = cardInfo({ ...(member || {}), name: player.name }, cardStats, position);
     const photoUrl = options.uploadUrl || await footballerPhoto(options.footballer);
     let photo = await imageBuffer(photoUrl);
+    if (options.uploadUrl && !photo) {
+        throw new Error("I couldn't read that uploaded photo. Use a PNG, JPG, or WebP image under 10 MB and try again.");
+    }
     if (!photo) {
         const link = await db.get("SELECT discord_id FROM linked_players WHERE guild_id = ? AND player_id = ?", [guildId, player.id]).catch(() => null);
         const discordUser = link?.discord_id ? await client.users.fetch(link.discord_id).catch(() => null) : null;
@@ -220,7 +235,12 @@ async function handlePositionSelect(interaction) {
         return interaction.message.edit({ content: `Posted **${displayCardName(player.name)}**'s **${position}** card using **${player.archetype}** from their latest friendly.`, components: [] });
     } catch (error) {
         console.error("Player card generation failed:", error);
-        return interaction.followUp({ content: "I couldn't create the player card. Check the bot's photo and channel permissions, then try again.", ephemeral: true });
+        return interaction.followUp({
+            content: String(error.message || "").includes("uploaded photo")
+                ? error.message
+                : "I couldn't create the player card. Check the bot's photo and channel permissions, then try again.",
+            ephemeral: true
+        });
     }
 }
 
