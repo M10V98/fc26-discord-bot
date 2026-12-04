@@ -30,6 +30,7 @@ const CLEANUP_CHECK_MS = 60 * 1000;
 const CLEANUP_GRACE_MS = 0;
 const SESSION_TIME_ZONE = "Europe/London";
 const BOT_ADMIN_CHANNEL_ID = "1554100339634872400";
+const AVAILABILITY_VIP_CHANNEL_ID = "1571171842906005686";
 const MONTHS = {
     jan: 1,
     january: 1,
@@ -1708,6 +1709,34 @@ async function sendAvailabilityReminders(client) {
                         `${chunk.join(" ")} Please update your availability for **${escapeMarkdown(session.title || session.league || "the upcoming session")}**: ${sessionUrl(session)}`
                     ).catch(() => null)
                 ));
+            }
+
+            if (unanswered.length) {
+                const vipChannel = await client.channels
+                    .fetch(AVAILABILITY_VIP_CHANNEL_ID)
+                    .catch(() => null);
+                if (vipChannel?.send && vipChannel.id !== channel.id) {
+                    const unansweredIds = unanswered.map(member => member.id);
+                    const sessionTitle = escapeMarkdown(
+                        session.title || session.league || "Upcoming session"
+                    );
+                    for (let index = 0; index < unansweredIds.length; index += 50) {
+                        const userIds = unansweredIds.slice(index, index + 50);
+                        await vipChannel.send({
+                            content:
+                                `⚠️ **Availability warning · ${sessionTitle}**\n` +
+                                `These players have not responded yet. Please remind them to choose Can Play, Cannot Play, or Maybe.\n` +
+                                `${userIds.map(id => `<@${id}>`).join(" ")}\n` +
+                                `${sessionUrl(session)}`,
+                            allowedMentions: {
+                                users: userIds,
+                                parse: []
+                            }
+                        }).catch(err => {
+                            console.error("VIP availability warning failed:", err.message);
+                        });
+                    }
+                }
             }
 
             await db.run(
