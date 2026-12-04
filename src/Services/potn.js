@@ -97,6 +97,7 @@ async function startPotnPlayerSelection(interaction, matches, options = {}) {
         players: aggregated.players,
         proposalId: options.proposalId,
         startedAt: options.startedAt,
+        photoUrl: options.photoUrl || null,
         sessionDescription: options.sessionDescription,
         userId: interaction.user.id,
         selectedPlayerId: null
@@ -143,7 +144,8 @@ async function handlePotnManualPositionSelect(interaction) {
             position,
             positionConfirmed: true,
             proposalId: picker.proposalId,
-            startedAt: picker.startedAt
+            startedAt: picker.startedAt,
+            photoUrl: picker.photoUrl
         });
         potnPickers.delete(token);
         await interaction.message.edit({
@@ -227,13 +229,22 @@ function aggregateFriendlySession(matches, clubId) {
 
 async function imageBuffer(url) {
     if (!url) return null;
-    const response = await fetch(url, { signal: AbortSignal.timeout(9000) }).catch(() => null);
+    const response = await fetch(url, {
+        headers: { "User-Agent": "FCValenza-App/1.0 (POTN card images)" },
+        signal: AbortSignal.timeout(10000)
+    }).catch(() => null);
     if (!response?.ok) return null;
-    return Buffer.from(await response.arrayBuffer());
+    const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.startsWith("image/")) return null;
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return buffer.length && buffer.length <= 10 * 1024 * 1024 ? buffer : null;
 }
 
 async function cardForProposal(proposal, stats) {
     const photoBuffer = await imageBuffer(stats.photoUrl);
+    if (stats.photoUrl && !photoBuffer) {
+        throw new Error("I couldn't read that uploaded photo. Use a PNG, JPG, or WebP image under 10 MB and try again.");
+    }
     let clubBadgeBuffer = null;
     const badgeUrl = await getCrestUrl(proposal.club_id).catch(() => null);
     if (badgeUrl) clubBadgeBuffer = await imageBuffer(badgeUrl);
@@ -407,7 +418,7 @@ async function proposeFriendlyPotnSession(client, guildId, clubId, matches, opti
         clubName,
         voteCandidates,
         attributes: attributesFor(selected.pi, position, rawArchetype, `${clubId}:${selected.id}:${matchId}:${position}`),
-        photoUrl: null
+        photoUrl: options.photoUrl || null
     };
     const inserted = await db.run(
         `INSERT OR IGNORE INTO potn_proposals

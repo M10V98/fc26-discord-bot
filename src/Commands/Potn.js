@@ -22,7 +22,10 @@ module.exports = {
         .addIntegerOption(option => option.setName("hours").setDescription("Without a saved session, use friendly matches from this many hours").addChoices(
             { name: "Last 2 hours", value: 2 }, { name: "Last 4 hours", value: 4 }, { name: "Last 8 hours", value: 8 },
             { name: "Last 12 hours", value: 12 }, { name: "Last 24 hours", value: 24 }
-        )),
+        ))
+        .addAttachmentOption(option => option
+            .setName("image")
+            .setDescription("Optional photo to use on the POTN card")),
     async execute(interaction) {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         if (!canUseAdminCommands(interaction)) return interaction.editReply("Only administrators or Managers can nominate a Player of the Night.");
@@ -75,6 +78,7 @@ module.exports = {
             clubId: club.club_id,
             proposalId,
             startedAt,
+            photoUrl: interaction.options.getAttachment("image")?.url || null,
             sessionDescription: `${sessionDescription} · ${friendlies.length} friendly ${friendlies.length === 1 ? "match" : "matches"}`
         });
     }
