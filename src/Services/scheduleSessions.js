@@ -1600,6 +1600,8 @@ async function cleanupSession(client, session) {
     // or Discord are temporarily preventing deletion.
     if (channel === undefined) return;
 
+    await recordAvailabilityMisses(client, guild, session);
+
     if (channel && session.message_id) {
         try {
             const message = await channel.messages.fetch(session.message_id).catch(err => {
@@ -1625,6 +1627,145 @@ async function cleanupSession(client, session) {
     await db.run(
         `DELETE FROM scheduled_sessions WHERE session_id = ?`,
         [session.session_id]
+    );
+    await db.run(
+        `DELETE FROM scheduled_session_notices WHERE session_id = ?`,
+        [session.session_id]
+    );
+}
+
+async function recordAvailabilityMisses(client, guild, session) {
+    const invited = await db.all(
+        `SELECT user_id FROM scheduled_session_notices
+         WHERE session_id = ? AND notice_type IN ('invite', 'invite_fallback')`,
+        [session.session_id]
+    );
+    if (!invited.length) return;
+
+    const responded = new Set([
+        ...readList(session.can_play),
+        ...readList(session.cannot_play),
+        ...readList(session.maybe_play)
+    ]);
+    const userIds = [...new Set(invited.map(row => String(row.user_id)))];
+    const now = Date.now();
+
+    for (const userId of userIds) {
+        if (responded.has(userId)) continue;
+        await db.run(
+            `INSERT OR IGNORE INTO availability_misses
+             (guild_id, user_id, session_id, session_title, missed_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            [
+                guild.id,
+                userId,
+                session.session_id,
+                session.title || session.league || "Scheduled club session",
+                now
+            ]
+        );
+    }
+
+    const unreported = await db.all(
+        `SELECT * FROM availability_misses
+         WHERE guild_id = ? AND session_id = ? AND vip_notified_at IS NULL`,
+        [guild.id, session.session_id]
+    );
+    if (!unreported.length) return;
+
+    const followUps = [];
+    for (const miss of unreported) {
+        let missCount = Number(miss.miss_count || 0);
+        if (!missCount) {
+            const countRow = await db.get(
+                `SELECT COUNT(*) AS total FROM availability_misses
+                 WHERE guild_id = ? AND user_id = ?`,
+                [guild.id, miss.user_id]
+            );
+            missCount = Number(countRow?.total || 0);
+            await db.run(
+                `UPDATE availability_misses SET miss_count = ?
+                 WHERE guild_id = ? AND user_id = ? AND session_id = ?`,
+                [missCount, guild.id, miss.user_id, miss.session_id]
+            );
+        }
+
+        let dmSent = Boolean(miss.warning_dm_sent_at);
+        const isWarningPoint = missCount >= 3 && missCount % 3 === 0;
+        if (isWarningPoint && !dmSent) {
+            const reason = `Automatic availability warning after ${missCount} missed session responses.`;
+            const existing = await db.get(
+                `SELECT id FROM mod_infractions
+                 WHERE guild_id = ? AND user_id = ? AND type = 'warn' AND reason = ?`,
+                [guild.id, miss.user_id, reason]
+            );
+            if (!existing) {
+                await db.run(
+                    `INSERT INTO mod_infractions
+                     (guild_id, user_id, moderator_id, type, reason, created_at)
+                     VALUES (?, ?, ?, 'warn', ?, ?)`,
+                    [guild.id, miss.user_id, client.user.id, reason, now]
+                );
+            }
+
+            const user = await client.users.fetch(miss.user_id).catch(() => null);
+            if (user) {
+                dmSent = await user.send(
+                    `⚠️ **Availability warning**\nYou have missed ${missCount} scheduled session availability responses. ` +
+                    `Please respond to each session RSVP with Can Play, Cannot Play, or Maybe so the managers can plan the squad.`
+                ).then(() => true).catch(() => false);
+            }
+            if (dmSent) {
+                await db.run(
+                    `UPDATE availability_misses SET warning_dm_sent_at = ?
+                     WHERE guild_id = ? AND user_id = ? AND session_id = ?`,
+                    [now, guild.id, miss.user_id, miss.session_id]
+                );
+            }
+        }
+
+        followUps.push({ ...miss, missCount, isWarningPoint, dmSent });
+    }
+
+    const vipChannel = await client.channels
+        .fetch(AVAILABILITY_VIP_CHANNEL_ID)
+        .catch(() => null);
+    if (!vipChannel?.send) {
+        throw new Error(`Could not access VIP-CHAT ${AVAILABILITY_VIP_CHANNEL_ID} for availability follow-ups.`);
+    }
+
+    const sessionTitle = escapeMarkdown(
+        session.title || session.league || "Scheduled club session"
+    );
+    const sessionTime = session.starts_at
+        ? ` · <t:${Math.floor(Number(session.starts_at) / 1000)}:f>`
+        : "";
+    for (let index = 0; index < followUps.length; index += 8) {
+        const batch = followUps.slice(index, index + 8);
+        const content = [
+            `📋 **Availability follow-up · ${sessionTitle}**${sessionTime}`,
+            ...batch.map(miss =>
+                `• <@${miss.user_id}> · missed **${miss.missCount}** session${miss.missCount === 1 ? "" : "s"}` +
+                (miss.isWarningPoint
+                    ? miss.dmSent
+                        ? " · ⚠️ automatic warning sent"
+                        : " · ⚠️ automatic warning recorded; DM could not be delivered"
+                    : "")
+            )
+        ].join("\n");
+        await vipChannel.send({
+            content,
+            allowedMentions: {
+                users: batch.map(miss => miss.user_id),
+                parse: []
+            }
+        });
+    }
+
+    await db.run(
+        `UPDATE availability_misses SET vip_notified_at = ?
+         WHERE guild_id = ? AND session_id = ? AND vip_notified_at IS NULL`,
+        [Date.now(), guild.id, session.session_id]
     );
 }
 
@@ -1709,34 +1850,6 @@ async function sendAvailabilityReminders(client) {
                         `${chunk.join(" ")} Please update your availability for **${escapeMarkdown(session.title || session.league || "the upcoming session")}**: ${sessionUrl(session)}`
                     ).catch(() => null)
                 ));
-            }
-
-            if (unanswered.length) {
-                const vipChannel = await client.channels
-                    .fetch(AVAILABILITY_VIP_CHANNEL_ID)
-                    .catch(() => null);
-                if (vipChannel?.send && vipChannel.id !== channel.id) {
-                    const unansweredIds = unanswered.map(member => member.id);
-                    const sessionTitle = escapeMarkdown(
-                        session.title || session.league || "Upcoming session"
-                    );
-                    for (let index = 0; index < unansweredIds.length; index += 50) {
-                        const userIds = unansweredIds.slice(index, index + 50);
-                        await vipChannel.send({
-                            content:
-                                `⚠️ **Availability warning · ${sessionTitle}**\n` +
-                                `These players have not responded yet. Please remind them to choose Can Play, Cannot Play, or Maybe.\n` +
-                                `${userIds.map(id => `<@${id}>`).join(" ")}\n` +
-                                `${sessionUrl(session)}`,
-                            allowedMentions: {
-                                users: userIds,
-                                parse: []
-                            }
-                        }).catch(err => {
-                            console.error("VIP availability warning failed:", err.message);
-                        });
-                    }
-                }
             }
 
             await db.run(

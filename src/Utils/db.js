@@ -428,6 +428,23 @@ CREATE TABLE IF NOT EXISTS active_check_states (
     )
     `,
     `
+    CREATE TABLE IF NOT EXISTS availability_misses (
+        guild_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        session_title TEXT,
+        missed_at INTEGER NOT NULL,
+        miss_count INTEGER,
+        warning_dm_sent_at INTEGER,
+        vip_notified_at INTEGER,
+        PRIMARY KEY (guild_id, user_id, session_id)
+    )
+    `,
+    `
+    CREATE INDEX IF NOT EXISTS idx_availability_misses_member
+    ON availability_misses (guild_id, user_id)
+    `,
+    `
     CREATE TABLE IF NOT EXISTS scheduled_session_admin_status (
         session_id TEXT PRIMARY KEY,
         channel_id TEXT NOT NULL,
