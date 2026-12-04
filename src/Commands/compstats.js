@@ -3,8 +3,11 @@ const {
     EmbedBuilder
 } = require("discord.js");
 
-const bellaApi =
-    require("../Services/bellaApi");
+const db = require("../Utils/db");
+const {
+    refreshAndGetCompetitiveMatches
+} = require("../Services/compStats");
+const eaApi = require("../Services/eaApi");
 
 const {
     getCrestUrl
@@ -13,8 +16,6 @@ const {
 const {
     FOOTER
 } = require("../Utils/embedStyle");
-
-const BELLA_CLUB_ID = 525542;
 
 module.exports = {
     hidden: true,
@@ -32,22 +33,64 @@ module.exports = {
 
         try {
 
-            const stats =
-                await bellaApi.getCompStats();
+            const club = await db.get(
+                `SELECT * FROM clubs WHERE guild_id = ?`,
+                [interaction.guild.id]
+            );
 
-            const crestUrl =
-                await getCrestUrl(
-                    BELLA_CLUB_ID
-                );
+            if (!club) {
+                return interaction.editReply("No club linked. Use /club server add first.");
+            }
+
+            const clubId = String(club.club_id);
+            const [matches, clubInfo, crestUrl] = await Promise.all([
+                refreshAndGetCompetitiveMatches(
+                    interaction.guild.id,
+                    club.club_id,
+                    { forceRefresh: true }
+                ),
+                eaApi.getClubInfo(club.club_id),
+                getCrestUrl(club.club_id)
+            ]);
+
+            const stats = (matches || []).reduce((summary, match) => {
+                const clubs = match.clubs || {};
+                const ours = clubs[clubId];
+                if (!ours) return summary;
+
+                const goalsFor = Number(ours.goals) || 0;
+                const opponentId = Object.keys(clubs).find(id => id !== clubId);
+                const goalsAgainst = Number(clubs[opponentId]?.goals) || 0;
+                summary.total += 1;
+                summary.goalsFor += goalsFor;
+                summary.goalsAgainst += goalsAgainst;
+                if (goalsFor > goalsAgainst) summary.wins += 1;
+                else if (goalsFor < goalsAgainst) summary.losses += 1;
+                else summary.draws += 1;
+                for (const playerId of Object.keys(match.players?.[clubId] || {})) {
+                    summary.players.add(playerId);
+                }
+                return summary;
+            }, {
+                total: 0,
+                wins: 0,
+                draws: 0,
+                losses: 0,
+                goalsFor: 0,
+                goalsAgainst: 0,
+                players: new Set()
+            });
+            stats.activePlayers = stats.players.size;
+            stats.winRate = stats.total
+                ? `${Math.round((stats.wins / stats.total) * 100)}%`
+                : "0%";
+            const clubName = clubInfo?.[clubId]?.name || "Club";
 
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
                     .setTitle(
-                        "📊 Club Competition Statistics"
-                    )
-                    .setThumbnail(
-                        crestUrl
+                        `📊 Competitive Friendly Statistics · ${clubName}`
                     )
                     .addFields(
                         {
@@ -62,14 +105,14 @@ module.exports = {
                             name: "⚽ Activity",
                             value:
                                 `🎮 Matches: **${stats.total ?? 0}**\n` +
-                                `👥 Players: **${stats.activeplayers ?? 0}**`,
+                                `👥 Players: **${stats.activePlayers}**`,
                             inline: true
                         },
                         {
                             name: "🥇 Achievements",
                             value:
-                                `📈 Win Rate: **${stats.winrate ?? "0%"}**\n` +
-                                `🏅 Trophies: **${stats.trophies ?? 0}**`,
+                                `📈 Win Rate: **${stats.winRate}**\n` +
+                                `⚽ Goals: **${stats.goalsFor} for / ${stats.goalsAgainst} against**`,
                             inline: true
                         }
                     )
@@ -77,6 +120,8 @@ module.exports = {
                         text: FOOTER.text,
                         iconURL: FOOTER.iconURL
                     });
+
+            if (crestUrl) embed.setThumbnail(crestUrl);
 
             await interaction.editReply({
                 embeds: [embed]
