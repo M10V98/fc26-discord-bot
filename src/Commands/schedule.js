@@ -50,6 +50,7 @@ async function createFromValues(interaction, values) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("schedule")
         .setDescription("Create scheduled club sessions")

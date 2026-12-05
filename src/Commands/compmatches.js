@@ -4,9 +4,7 @@ const {
 } = require("discord.js");
 
 const db = require("../Utils/db");
-const {
-    refreshAndGetCompetitiveMatches
-} = require("../Services/compStats");
+const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 const {
     getCrestUrl
 } = require("../Services/crests");
@@ -48,7 +46,7 @@ function bestPlayer(match, clubId, linkedMaps) {
     };
 }
 
-function lineForMatch(match, clubId, linkedMaps) {
+function lineForMatch(match, clubId, linkedMaps, matchLabel) {
     const clubs = match.clubs || {};
     const our = clubs[clubId];
     const opponentId =
@@ -65,7 +63,7 @@ function lineForMatch(match, clubId, linkedMaps) {
 
     return [
         `${resultDot(our.goals, opponent.goals)} **${clubName(opponent)} (${number(opponent.goals)}) vs. (${number(our.goals)}) ${clubName(our)}**`,
-        `Friendly match, played ${timeAgo(match.timestamp)}, at ${stadium}`,
+        `${matchLabel} match, played ${timeAgo(match.timestamp)}, at ${stadium}`,
         best
             ? `**${best.name}** got Man of the Match, and finished with a **${best.rating} match rating**`
             : "No player ratings found."
@@ -76,7 +74,7 @@ module.exports = {
     hidden: true,
     data: new SlashCommandBuilder()
         .setName("compmatches")
-        .setDescription("Show stored competitive friendly matches"),
+        .setDescription("Show recent matches from the selected category"),
 
     async execute(interaction) {
         await interaction.deferReply();
@@ -89,12 +87,13 @@ module.exports = {
                 );
 
             if (!club) {
-                return interaction.editReply("No club linked. Use /club server add first.");
+                return interaction.editReply("No club linked. Ask a manager to choose `/club` → Add Linked Club.");
             }
 
             const [matches, info, crestUrl, linkedRows] =
                 await Promise.all([
-                    refreshAndGetCompetitiveMatches(
+                    getCompetitionMatches(
+                        interaction,
                         interaction.guild.id,
                         club.club_id,
                         { forceRefresh: true, limit: 10 }
@@ -105,7 +104,7 @@ module.exports = {
                 ]);
 
             if (!matches.length) {
-                return interaction.editReply("No competitive friendly data stored yet.");
+                return interaction.editReply(`No ${dataLabel(interaction)} match data found yet.`);
             }
 
             const clubId = String(club.club_id);
@@ -115,14 +114,14 @@ module.exports = {
             const description =
                 matches
                     .slice(0, 10)
-                    .map(match => lineForMatch(match, clubId, linkedMaps))
+                    .map(match => lineForMatch(match, clubId, linkedMaps, dataLabel(interaction)))
                     .filter(Boolean)
                     .join("\n\n");
 
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
-                    .setTitle(`Competitive Matches for ${underline(clubNameValue)}`)
+                    .setTitle(`${interaction.commandName === "casual" ? "Casual" : "Competitive"} Matches for ${underline(clubNameValue)}`)
                     .setDescription(description.slice(0, 4096))
                     .setFooter(FOOTER);
 

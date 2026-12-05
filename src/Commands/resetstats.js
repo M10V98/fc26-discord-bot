@@ -88,6 +88,7 @@ async function resetAllStats(guildId) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("resetstats")
         .setDescription("Reset XP only or reset all tracked stats"),

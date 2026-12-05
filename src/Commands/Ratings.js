@@ -133,6 +133,7 @@ async function handleRatingsPageButton(interaction) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("ratings")
         .setDescription("Top average ratings"),

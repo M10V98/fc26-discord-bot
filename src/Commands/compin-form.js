@@ -7,10 +7,8 @@ const db = require("../Utils/db");
 const {
     getGuildSettings
 } = require("../Services/settingsService");
-const {
-    refreshAndGetCompetitiveMatches,
-    aggregateCompetitivePlayers
-} = require("../Services/compStats");
+const { aggregateCompetitivePlayers } = require("../Services/compStats");
+const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 const {
     getCrestUrl
 } = require("../Services/crests");
@@ -63,7 +61,7 @@ module.exports = {
     hidden: true,
     data: new SlashCommandBuilder()
         .setName("compin-form")
-        .setDescription("Show in-form competitive friendly players")
+        .setDescription("Show in-form players from the selected category")
         .addIntegerOption(option =>
             option
                 .setName("last")
@@ -85,15 +83,19 @@ module.exports = {
                 );
 
             if (!club) {
-                return interaction.editReply("No club linked. Use /club server add first.");
+                return interaction.editReply("No club linked. Ask a manager to choose `/club` → Add Linked Club.");
             }
 
+            const settings = await getGuildSettings(interaction.guild.id);
             const limit =
                 interaction.options.getInteger("last") ||
-                (await getGuildSettings(interaction.guild.id)).compInFormWindow;
+                (interaction.commandName === "casual"
+                    ? settings.inFormWindow
+                    : settings.compInFormWindow);
             const [storedMatches, info, crestUrl, linkedRows] =
                 await Promise.all([
-                    refreshAndGetCompetitiveMatches(
+                    getCompetitionMatches(
+                        interaction,
                         interaction.guild.id,
                         club.club_id,
                         { forceRefresh: true, limit }
@@ -106,7 +108,7 @@ module.exports = {
                 storedMatches.slice(0, limit);
 
             if (!matches.length) {
-                return interaction.editReply("No competitive friendly data stored yet.");
+                return interaction.editReply(`No ${dataLabel(interaction)} match data found yet.`);
             }
 
             const players =
@@ -122,11 +124,13 @@ module.exports = {
             const linkedMaps =
                 buildLinkedMaps(linkedRows);
             const description = [
-                `These are the best performing players from your last ${matches.length} stored competitive friendly matches.`,
+                `These are the best performing players from your last ${matches.length} ${dataLabel(interaction)} matches.`,
                 "",
                 infoBlock([
-                    "Competitive in-form uses stored Friendly Match data only",
-                    "Each run refreshes the friendly-match API before reading stored history"
+                    interaction.commandName === "casual"
+                        ? "Casual form uses League and Playoff matches only; friendlies are excluded."
+                        : "Competitive form uses Friendly matches only; league and playoff matches are excluded.",
+                    "Match data is refreshed from EA before calculating these rankings."
                 ]),
                 "",
                 `\u2B50 **Top Average Rating**\n${top(players, linkedMaps, "avgRating")}`,
@@ -138,7 +142,7 @@ module.exports = {
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
-                    .setTitle(`\u{1F525} Competitive In-form Players for ${underline(clubName)}`)
+                    .setTitle(`\u{1F525} ${interaction.commandName === "casual" ? "Casual" : "Competitive"} In-form Players for ${underline(clubName)}`)
                     .setDescription(description.slice(0, 4096))
                     .setFooter(FOOTER);
 

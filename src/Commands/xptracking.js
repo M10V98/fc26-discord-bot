@@ -20,6 +20,7 @@ const {
 } = require("../Utils/privateReply");
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("xptracking")
         .setDescription("Show where your tracked XP has come from"),

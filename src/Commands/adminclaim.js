@@ -11,6 +11,7 @@ const { isRealPlayerName } = require("../Utils/embedStyle");
 const { canUseAdminCommands } = require("../Utils/permissions");
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("adminclaim")
         .setDescription("Manually link an EA player to a Discord user")

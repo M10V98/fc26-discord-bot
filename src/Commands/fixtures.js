@@ -1,230 +1,82 @@
-const {
-    SlashCommandBuilder,
-    EmbedBuilder,
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle
-} = require("discord.js");
+const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
+const { FOOTER } = require("../Utils/embedStyle");
 
-const bellaApi =
-    require("../Services/bellaApi");
+const TEAM_SLUG = process.env.VPG_TEAM_SLUG || "FC-Valenca";
+const API = "https://api.virtualprogaming.com/public";
+const TEAM_URL = `https://virtualprogaming.com/team/${TEAM_SLUG}/matches`;
 
-const {
-    getCrestUrl
-} = require("../Services/crests");
+async function getMatches(status) {
+    const url = new URL(`${API}/teams/${encodeURIComponent(TEAM_SLUG)}/matches/`);
+    url.searchParams.set("match_status", status);
+    url.searchParams.set("limit", "100");
+    url.searchParams.set("offset", "0");
+    const response = await fetch(url, {
+        headers: { "user-agent": "FCValenzaBot/1.0 (fixtures)" },
+        signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error(`VPG fixture API returned ${response.status}`);
+    const payload = await response.json();
+    return Array.isArray(payload) ? payload : (payload.data || payload.results || []);
+}
 
-const {
-    FOOTER
-} = require("../Utils/embedStyle");
+function formatKickoff(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "Kick-off TBC";
+    return new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short",
+        hour: "2-digit", minute: "2-digit", hour12: false
+    }).format(date);
+}
 
-const PAGE_SIZE = 5;
-const BELLA_CLUB_ID = 525542;
+function fixtureText(match) {
+    const home = String(match.home_name || "Home team").trim();
+    const away = String(match.away_name || "Away team").trim();
+    const comp = match.league_name || match.tournament_name || "VPG";
+    return `**${home} vs ${away}**\n${formatKickoff(match.datetime)} · ${comp}`;
+}
+
+function resultText(match) {
+    const home = String(match.home_name || "Home team").trim();
+    const away = String(match.away_name || "Away team").trim();
+    const hs = Number(match.home_score);
+    const as = Number(match.away_score);
+    const score = Number.isFinite(hs) && Number.isFinite(as) ? `${hs}–${as}` : "Result pending";
+    return `**${home} ${score} ${away}**\n${formatKickoff(match.datetime)} · ${match.league_name || match.tournament_name || "VPG"}`;
+}
 
 module.exports = {
-
-    data:
-        new SlashCommandBuilder()
-            .setName("fixtures")
-            .setDescription(
-                "View upcoming fixtures"
-            ),
+    hiddenFromDiscord: true,
+    data: new SlashCommandBuilder()
+        .setName("fixtures")
+        .setDescription("View FC Valenza fixtures and results from VPG"),
 
     async execute(interaction) {
-
         await interaction.deferReply();
-
         try {
-
-            const fixtures =
-                await bellaApi.getFixtures();
-
-            if (!fixtures?.length) {
-
-                return interaction.editReply(
-                    "No upcoming fixtures found."
-                );
-            }
-
-            const crestUrl =
-                await getCrestUrl(
-                    BELLA_CLUB_ID
-                );
-
-            let page = 0;
-
-            const totalPages =
-                Math.ceil(
-                    fixtures.length /
-                    PAGE_SIZE
-                );
-
-            const createEmbed = () => {
-
-                const start =
-                    page * PAGE_SIZE;
-
-                const pageFixtures =
-                    fixtures.slice(
-                        start,
-                        start + PAGE_SIZE
-                    );
-
-                const embed =
-                    new EmbedBuilder()
-                        .setColor("#ffffff")
-                        .setTitle(
-                            "📋 Club Fixtures"
-                        )
-                        .setThumbnail(
-                            crestUrl
-                        )
-                        .setFooter({
-                            text:
-                                `${FOOTER.text} • Page ${page + 1}/${totalPages}`,
-                            iconURL:
-                                FOOTER.iconURL
-                        });
-
-                for (const fixture of pageFixtures) {
-
-                    const date =
-                        fixture.date
-                            ? new Date(
-                                fixture.date
-                            ).toLocaleDateString(
-                                "en-GB"
-                            )
-                            : "Unknown";
-
-                    embed.addFields({
-                        name:
-                            `⚔️ ${fixture.match}`,
-                        value:
-                            `📅 Date: ${date}\n` +
-                            `⏰ Time: ${fixture.time || "TBC"}\n` +
-                            `🏆 Competition: ${fixture.competition || "Unknown"}\n` +
-                            `🏟️ Venue: ${fixture.venue || "TBC"}`,
-                        inline: false
-                    });
-                }
-
-                return embed;
-            };
-
-            const createButtons =
-                () =>
-                    new ActionRowBuilder()
-                        .addComponents(
-                            new ButtonBuilder()
-                                .setCustomId(
-                                    "fixtures_prev"
-                                )
-                                .setLabel(
-                                    "Previous"
-                                )
-                                .setStyle(
-                                    ButtonStyle.Secondary
-                                )
-                                .setDisabled(
-                                    page === 0
-                                ),
-
-                            new ButtonBuilder()
-                                .setCustomId(
-                                    "fixtures_next"
-                                )
-                                .setLabel(
-                                    "Next"
-                                )
-                                .setStyle(
-                                    ButtonStyle.Secondary
-                                )
-                                .setDisabled(
-                                    page ===
-                                    totalPages - 1
-                                )
-                        );
-
-            const message =
-                await interaction.editReply({
-                    embeds: [
-                        createEmbed()
-                    ],
-                    components: [
-                        createButtons()
-                    ]
-                });
-
-            const collector =
-                message.createMessageComponentCollector({
-                    time: 300000
-                });
-
-            collector.on(
-                "collect",
-                async i => {
-
-                    if (
-                        i.user.id !==
-                        interaction.user.id
-                    ) {
-
-                        return i.reply({
-                            content:
-                                "Only the command user can use these buttons.",
-                            ephemeral: true
-                        });
-                    }
-
-                    if (
-                        i.customId ===
-                        "fixtures_next"
-                    ) {
-                        page++;
-                    }
-
-                    if (
-                        i.customId ===
-                        "fixtures_prev"
-                    ) {
-                        page--;
-                    }
-
-                    await i.update({
-                        embeds: [
-                            createEmbed()
-                        ],
-                        components: [
-                            createButtons()
-                        ]
-                    });
-                }
-            );
-
-            collector.on(
-                "end",
-                async () => {
-
-                    try {
-
-                        await interaction.editReply({
-                            components: []
-                        });
-
-                    } catch {}
-                }
-            );
-
-        } catch (err) {
-
-            console.error(
-                "Fixtures error:",
-                err
-            );
-
-            await interaction.editReply(
-                "Failed to load fixtures."
-            );
+            const [scheduled, completed] = await Promise.all([
+                getMatches("scheduled"), getMatches("complete")
+            ]);
+            const upcoming = scheduled
+                .filter(match => match.datetime && Date.parse(match.datetime) >= Date.now())
+                .sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime))
+                .slice(0, 8);
+            const recent = completed
+                .sort((a, b) => Date.parse(b.datetime) - Date.parse(a.datetime))
+                .slice(0, 5);
+            const embed = new EmbedBuilder()
+                .setColor(0x22c9f4)
+                .setTitle("📅 FC Valenza · VPG Fixtures")
+                .setDescription("Official VPG schedule and completed results. Kick-off times shown in UK time.")
+                .addFields(
+                    { name: "UPCOMING", value: upcoming.length ? upcoming.map(fixtureText).join("\n\n") : "No upcoming VPG fixtures are listed." },
+                    { name: "RECENT RESULTS", value: recent.length ? recent.map(resultText).join("\n\n") : "No completed VPG results are listed." }
+                )
+                .setFooter({ ...FOOTER, text: `${FOOTER.text} · Source: VPG` })
+                .setURL(TEAM_URL);
+            return interaction.editReply({ embeds: [embed] });
+        } catch (error) {
+            console.error("VPG fixtures error:", error);
+            return interaction.editReply("I couldn't load the VPG fixtures right now. Please try again shortly.");
         }
     }
 };

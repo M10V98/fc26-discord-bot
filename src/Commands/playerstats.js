@@ -67,6 +67,7 @@ function perGame(total, games) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("playerstats")
         .setDescription("View current member stats")

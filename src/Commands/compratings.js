@@ -4,10 +4,8 @@ const {
 } = require("discord.js");
 
 const db = require("../Utils/db");
-const {
-    refreshAndGetCompetitiveMatches,
-    aggregateCompetitivePlayers
-} = require("../Services/compStats");
+const { aggregateCompetitivePlayers } = require("../Services/compStats");
+const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 const {
     getCrestUrl
 } = require("../Services/crests");
@@ -27,7 +25,7 @@ module.exports = {
     hidden: true,
     data: new SlashCommandBuilder()
         .setName("compratings")
-        .setDescription("Competitive friendly-match rating leaderboard"),
+        .setDescription("Match rating leaderboard for the selected category"),
 
     async execute(interaction) {
         await interaction.deferReply();
@@ -40,12 +38,13 @@ module.exports = {
                 );
 
             if (!club) {
-                return interaction.editReply("No club linked. Use /club server add first.");
+                return interaction.editReply("No club linked. Ask a manager to choose `/club` → Add Linked Club.");
             }
 
             const [matches, info, crestUrl, linkedRows] =
                 await Promise.all([
-                    refreshAndGetCompetitiveMatches(
+                    getCompetitionMatches(
+                        interaction,
                         interaction.guild.id,
                         club.club_id,
                         { forceRefresh: true }
@@ -61,7 +60,7 @@ module.exports = {
                     .slice(0, 50);
 
             if (!players.length) {
-                return interaction.editReply("No competitive friendly data stored yet.");
+                return interaction.editReply(`No ${dataLabel(interaction)} match data found yet.`);
             }
 
             const linkedMaps = buildLinkedMaps(linkedRows);
@@ -86,8 +85,8 @@ module.exports = {
                                 .setColor("#ffffff")
                                 .setTitle(
                                     index === 0
-                                        ? `⭐ Competitive Ratings for ${underline(clubName)}`
-                                        : "⭐ Competitive Ratings Continued"
+                                        ? `⭐ ${interaction.commandName === "casual" ? "Casual" : "Competitive"} Ratings for ${underline(clubName)}`
+                                        : "⭐ Ratings Continued"
                                 )
                                 .setDescription(chunk)
                                 .setFooter(FOOTER);

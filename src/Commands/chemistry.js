@@ -68,6 +68,7 @@ function perMatch(value, matches) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("chemistry")
         .setDescription("Show chemistry between two players")

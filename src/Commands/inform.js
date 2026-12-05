@@ -170,6 +170,7 @@ function top(players, linkedMaps, key) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("in-form")
         .setDescription("Show top in-form players from recent matches")

@@ -23,6 +23,7 @@ const MATCH_TYPES = [
 ];
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("syncstats")
         .setDescription("Backfill player stats from recent club matches")

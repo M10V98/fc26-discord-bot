@@ -64,6 +64,7 @@ function ranked(players, linkedMaps, key, options = {}) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("top")
         .setDescription("Show top players per stat"),

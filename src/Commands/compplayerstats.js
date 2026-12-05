@@ -4,10 +4,8 @@ const {
 } = require("discord.js");
 
 const db = require("../Utils/db");
-const {
-    refreshAndGetCompetitiveMatches,
-    aggregateCompetitivePlayers
-} = require("../Services/compStats");
+const { aggregateCompetitivePlayers } = require("../Services/compStats");
+const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 const {
     getCrestUrl
 } = require("../Services/crests");
@@ -66,7 +64,7 @@ module.exports = {
     hidden: true,
     data: new SlashCommandBuilder()
         .setName("compplayerstats")
-        .setDescription("View competitive friendly player stats")
+        .setDescription("View player stats for the selected match category")
         .addUserOption(option =>
             option
                 .setName("user")
@@ -94,7 +92,7 @@ module.exports = {
                 );
 
             if (!club) {
-                return privateReply(interaction, "No club linked. Use /club server add first.");
+                return privateReply(interaction, "No club linked. Ask a manager to choose `/club` → Add Linked Club.");
             }
 
             const user =
@@ -126,7 +124,8 @@ module.exports = {
 
             const [matches, info, crestUrl, linkedRows] =
                 await Promise.all([
-                    refreshAndGetCompetitiveMatches(
+                    getCompetitionMatches(
+                        interaction,
                         interaction.guild.id,
                         club.club_id,
                         { forceRefresh: true }
@@ -148,7 +147,7 @@ module.exports = {
                 );
 
             if (!player) {
-                return privateReply(interaction, "No competitive friendly stats found for that player.");
+                return privateReply(interaction, `No ${dataLabel(interaction)} stats found for that player.`);
             }
 
             const clubId = String(club.club_id);
@@ -180,13 +179,15 @@ module.exports = {
                 `\u{1F9E4} Saves: **${number(player.saves)}**`,
                 `\u{1F7E5} Red Cards: **${number(player.redCards)}**`,
                 "",
-                "> Competitive stats use stored Friendly Match data only."
+                interaction.commandName === "casual"
+                    ? "> Casual stats use League and Playoff matches only; friendlies are excluded."
+                    : "> Competitive stats use Friendly matches only; league and playoff matches are excluded."
             ].join("\n");
 
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
-                    .setTitle(`Competitive Player Statistics for ${underline(clubName)}`)
+                    .setTitle(`${interaction.commandName === "casual" ? "Casual" : "Competitive"} Player Statistics for ${underline(clubName)}`)
                     .setDescription(description.slice(0, 4096))
                     .setFooter(FOOTER);
 

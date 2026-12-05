@@ -3,6 +3,7 @@ const db = require("../Utils/db");
 const { buildSessionRecap } = require("../Services/sessionRecap");
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("sessionrecap")
         .setDescription("Post a visual recap of your club's recent session")

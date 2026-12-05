@@ -1,9 +1,10 @@
 const { SlashCommandBuilder, AttachmentBuilder } = require("discord.js");
-const eaApi = require("../Services/eaApi");
 const db = require("../Utils/db");
 const { generateRecentMatchesInfographic } = require("../Services/matchInfographic");
+const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("matches")
         .setDescription("Show one graphic for your latest five matches"),
@@ -20,17 +21,17 @@ module.exports = {
 
             const clubId = String(club.club_id);
             const [matches, info] = await Promise.all([
-                eaApi.getRecentMatches(club.club_id, { limit: 5 }),
+                getCompetitionMatches(interaction, interaction.guild.id, club.club_id, { limit: 5, forceRefresh: true }),
                 eaApi.getClubInfo(club.club_id).catch(() => null)
             ]);
-            if (!matches?.length) return interaction.editReply("No matches found for this club yet.");
+            if (!matches?.length) return interaction.editReply(`No ${dataLabel(interaction)} matches found for this club yet.`);
 
             const clubName = info?.[clubId]?.name || matches[0]?.clubs?.[clubId]?.details?.name || club.club_name || "Club";
             const graphic = await generateRecentMatchesInfographic(matches, clubId, clubName);
             if (!graphic) return interaction.editReply("I couldn't build the recent-match graphic because the match data was incomplete.");
 
             return interaction.editReply({
-                content: `**${clubName} · Last ${Math.min(matches.length, 5)} matches** · All competitions · MVPs, goals and assists`,
+                content: `**${clubName} · Last ${Math.min(matches.length, 5)} ${dataLabel(interaction)} matches** · MVPs, goals and assists`,
                 files: [new AttachmentBuilder(graphic, { name: "recent-matches.png" })]
             });
         } catch (error) {

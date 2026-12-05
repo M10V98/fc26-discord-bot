@@ -254,6 +254,8 @@ function aggregateCompetitivePlayers(matches, clubId) {
 }
 
 module.exports = {
+    getStatsStartedAt,
+    isAfterStart,
     syncCompetitiveMatches,
     getStoredCompetitiveMatches,
     refreshAndGetCompetitiveMatches,

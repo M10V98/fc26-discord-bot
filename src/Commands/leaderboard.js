@@ -155,6 +155,7 @@ async function handleLeaderboardPageButton(interaction) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("leaderboard")
         .setDescription("XP leaderboard")

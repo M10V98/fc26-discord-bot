@@ -13,6 +13,16 @@ const {
     setDefaultClub
 } = require("../Services/clubLinks");
 const { canUseAdminCommands } = require("../Utils/permissions");
+const dataCommands = {
+    stats: require("./stats"),
+    members: require("./members"),
+    top: require("./top"),
+    fixtures: require("./fixtures"),
+    staff: require("./staff"),
+    siteawards: require("./siteAwards"),
+    awards: require("./awards"),
+    ratings: require("./Ratings")
+};
 
 function clubLabel(row) {
     return row.club_name
@@ -23,57 +33,29 @@ function clubLabel(row) {
 module.exports = {
     data: new SlashCommandBuilder()
         .setName("club")
-        .setDescription("Manage this server's linked EA clubs")
-        .addSubcommandGroup(group =>
-            group
-                .setName("server")
-                .setDescription("Manage server club tracking")
-                .addSubcommand(subcommand =>
-                    subcommand
-                        .setName("add")
-                        .setDescription("Add a club to this server's tracked clubs")
-                        .addStringOption(option =>
-                            option
-                                .setName("clubid")
-                                .setDescription("EA ClubID from the EA Clubs Ranking website")
-                                .setRequired(true)
-                        )
-                        .addBooleanOption(option =>
-                            option
-                                .setName("default")
-                                .setDescription("Make this the default club for commands")
-                        )
-                )
-                .addSubcommand(subcommand =>
-                    subcommand
-                        .setName("default")
-                        .setDescription("Choose which linked club is the server default")
-                        .addStringOption(option =>
-                            option
-                                .setName("club")
-                                .setDescription("Linked club name or EA ClubID")
-                                .setRequired(true)
-                        )
-                )
-                .addSubcommand(subcommand =>
-                    subcommand
-                        .setName("list")
-                        .setDescription("List this server's linked clubs")
-                )
-                .addSubcommand(subcommand =>
-                    subcommand
-                        .setName("remove")
-                        .setDescription("Remove a linked club from this server")
-                        .addStringOption(option =>
-                            option
-                                .setName("club")
-                                .setDescription("Linked club name or EA ClubID to remove")
-                                .setRequired(true)
-                        )
-                )
-        ),
+        .setDescription("Club stats, squad info, fixtures, awards and setup")
+        .addStringOption(option => option.setName("section").setDescription("Choose a club tool").setRequired(true).addChoices(
+            { name: "Club Statistics", value: "stats" },
+            { name: "Members", value: "members" },
+            { name: "Top Players", value: "top" },
+            { name: "Fixtures", value: "fixtures" },
+            { name: "Staff", value: "staff" },
+            { name: "Website Awards", value: "siteawards" },
+            { name: "Weekly Awards", value: "awards" },
+            { name: "Tracked Average Ratings", value: "ratings" },
+            { name: "Add Linked Club", value: "add" },
+            { name: "Choose Default Club", value: "default" },
+            { name: "List Linked Clubs", value: "list" },
+            { name: "Remove Linked Club", value: "remove" }
+        ))
+        .addStringOption(option => option.setName("clubid").setDescription("EA Club ID to link"))
+        .addBooleanOption(option => option.setName("make_default").setDescription("Make this the server default"))
+        .addStringOption(option => option.setName("club").setDescription("Linked club name or EA Club ID")),
 
     async execute(interaction) {
+        const action = interaction.options.getString("section");
+        if (dataCommands[action]) return dataCommands[action].execute(interaction);
+
         if (!canUseAdminCommands(interaction)) {
             return interaction.reply({
                 content: "Only administrators or Managers can manage server clubs.",
@@ -86,18 +68,16 @@ module.exports = {
         });
 
         try {
-            const subcommand =
-                interaction.options.getSubcommand();
             const guildId =
                 interaction.guild.id;
 
-            if (subcommand === "list") {
+            if (action === "list") {
                 const clubs =
                     await getLinkedClubs(guildId);
 
                 if (!clubs.length) {
                     return interaction.editReply(
-                        "No clubs are linked. Use `/club server add` first."
+                        "No clubs are linked yet. Choose `/club` → Add Linked Club to connect one."
                     );
                 }
 
@@ -110,11 +90,12 @@ module.exports = {
                 );
             }
 
-            if (subcommand === "add") {
+            if (action === "add") {
                 const clubId =
                     interaction.options.getString("clubid");
                 const makeDefault =
-                    interaction.options.getBoolean("default") ?? false;
+                    interaction.options.getBoolean("make_default") ?? false;
+                if (!clubId) return interaction.editReply("Enter the EA Club ID in the Club ID field to link a club.");
                 const linked =
                     await addLinkedClub(
                         guildId,
@@ -137,9 +118,10 @@ module.exports = {
                 );
             }
 
-            if (subcommand === "default") {
+            if (action === "default") {
                 const clubInput =
                     interaction.options.getString("club");
+                if (!clubInput) return interaction.editReply("Choose or enter a linked club name or ID.");
                 const club =
                     await setDefaultClub(
                         guildId,
@@ -157,9 +139,10 @@ module.exports = {
                 );
             }
 
-            if (subcommand === "remove") {
+            if (action === "remove") {
                 const clubInput =
                     interaction.options.getString("club");
+                if (!clubInput) return interaction.editReply("Choose or enter a linked club name or ID.");
                 const result =
                     await removeLinkedClub(
                         guildId,

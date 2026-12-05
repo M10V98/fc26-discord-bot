@@ -1,64 +1,17 @@
-const {
-    SlashCommandBuilder,
-    EmbedBuilder
-} = require("discord.js");
-
-const {
-    FOOTER
-} = require("../Utils/embedStyle");
-
-const STAFF = [
-    ["Founder", "👑", "Pigeon | Founder | 27\nM10 | Founder | 10\nCobra | Founder | 33"],
-    ["Manager", "🟩", "M10 | Manager | 10\nSamim | Manager | GOAT"],
-    ["Captain", "🟦", "‎"],
-    ["Assistant Manager", "🔷", "Peaty | Assistant Manager | 17"],
-    ["Recruitment Team", "🟧", "Lucas | Recruitment | 41"]
-];
+const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
+const records = require("../Services/clubWebsiteRecords");
+const { FOOTER } = require("../Utils/embedStyle");
 
 module.exports = {
-
-    data:
-        new SlashCommandBuilder()
-            .setName("staff")
-            .setDescription(
-                "View FC Valenza staff"
-            ),
-
+    hiddenFromDiscord: true,
+    data: new SlashCommandBuilder().setName("staff").setDescription("View FC Valenza staff"),
     async execute(interaction) {
-
-        await interaction.deferReply();
-
-        try {
-
-            const embed =
-                new EmbedBuilder()
-                    .setColor("#ffffff")
-                    .setTitle(
-                        "🏢 FC Valenza Staff"
-                    )
-                    .setFooter({
-                        text: FOOTER.text,
-                        iconURL: FOOTER.iconURL
-                    });
-
-            for (const [role, emoji, members] of STAFF) {
-                embed.addFields({ name: `${emoji} ${role}`, value: members, inline: true });
-            }
-
-            await interaction.editReply({
-                embeds: [embed]
-            });
-
-        } catch (err) {
-
-            console.error(
-                "Staff error:",
-                err
-            );
-
-            await interaction.editReply(
-                "Failed to load staff."
-            );
-        }
+        const embed = new EmbedBuilder()
+            .setColor(0x27c3f3)
+            .setTitle("FC Valenza · Club Staff")
+            .setDescription(records.staff.map(({ name, role }) => `**${name}** · ${role}`).join("\n"))
+            .setFooter({ text: `${FOOTER.text} · Club website snapshot: ${records.snapshotDate}` })
+            .setURL(records.sourceUrl);
+        return interaction.reply({ embeds: [embed] });
     }
 };

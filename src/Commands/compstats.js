@@ -4,9 +4,7 @@ const {
 } = require("discord.js");
 
 const db = require("../Utils/db");
-const {
-    refreshAndGetCompetitiveMatches
-} = require("../Services/compStats");
+const { getCompetitionMatches } = require("../Services/competitionData");
 const eaApi = require("../Services/eaApi");
 
 const {
@@ -39,12 +37,13 @@ module.exports = {
             );
 
             if (!club) {
-                return interaction.editReply("No club linked. Use /club server add first.");
+                return interaction.editReply("No club linked. Ask a manager to choose `/club` → Add Linked Club.");
             }
 
             const clubId = String(club.club_id);
             const [matches, clubInfo, crestUrl] = await Promise.all([
-                refreshAndGetCompetitiveMatches(
+                getCompetitionMatches(
+                    interaction,
                     interaction.guild.id,
                     club.club_id,
                     { forceRefresh: true }
@@ -86,11 +85,12 @@ module.exports = {
                 : "0%";
             const clubName = clubInfo?.[clubId]?.name || "Club";
 
+            const category = interaction.commandName === "casual" ? "Casual · League & Playoff" : "Competitive · Friendly";
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
                     .setTitle(
-                        `📊 Competitive Friendly Statistics · ${clubName}`
+                        `📊 ${category} Statistics · ${clubName}`
                     )
                     .addFields(
                         {

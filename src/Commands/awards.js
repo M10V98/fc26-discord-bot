@@ -28,6 +28,7 @@ function makeEmbed(awards, clubName) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder().setName("awards").setDescription("Show the last completed week's club awards and Team of the Week"),
     makeEmbed,
     async execute(interaction) {

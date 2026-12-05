@@ -39,6 +39,7 @@ function formatRecentForm(stats) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
 
     data: new SlashCommandBuilder()
         .setName("stats")

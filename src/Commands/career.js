@@ -53,6 +53,7 @@ async function autocomplete(interaction) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("career")
         .setDescription("View all-time EA career stats")

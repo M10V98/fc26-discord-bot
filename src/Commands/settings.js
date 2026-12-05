@@ -33,6 +33,7 @@ function settingsEmbed(settings) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("settings")
         .setDescription("View or update server bot settings")

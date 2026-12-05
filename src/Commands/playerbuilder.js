@@ -10,7 +10,7 @@ const {
 const BUILDER_URL = "https://proclubsbuilder.co.uk/builder";
 
 module.exports = {
-    hidden: false,
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("playerbuilds")
         .setDescription("Open the FC 27 player builder"),

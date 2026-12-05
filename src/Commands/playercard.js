@@ -245,6 +245,7 @@ async function handlePositionSelect(interaction) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     footballerPhoto,
     handleGamertagSelect,
     handlePositionSelect,

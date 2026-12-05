@@ -15,6 +15,7 @@ const {
 } = require("../Utils/embedStyle");
 
 module.exports = {
+    hiddenFromDiscord: true,
 
     data: new SlashCommandBuilder()
         .setName("claim")

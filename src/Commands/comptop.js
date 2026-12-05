@@ -4,10 +4,8 @@ const {
 } = require("discord.js");
 
 const db = require("../Utils/db");
-const {
-    refreshAndGetCompetitiveMatches,
-    aggregateCompetitivePlayers
-} = require("../Services/compStats");
+const { aggregateCompetitivePlayers } = require("../Services/compStats");
+const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 const {
     getCrestUrl
 } = require("../Services/crests");
@@ -65,7 +63,7 @@ module.exports = {
     hidden: true,
     data: new SlashCommandBuilder()
         .setName("comptop")
-        .setDescription("Show competitive friendly top players per stat"),
+        .setDescription("Show top players from the selected category"),
 
     async execute(interaction) {
         await interaction.deferReply();
@@ -78,12 +76,13 @@ module.exports = {
                 );
 
             if (!club) {
-                return interaction.editReply("No club linked. Use /club server add first.");
+                return interaction.editReply("No club linked. Ask a manager to choose `/club` → Add Linked Club.");
             }
 
             const [matches, info, crestUrl, linkedRows] =
                 await Promise.all([
-                    refreshAndGetCompetitiveMatches(
+                    getCompetitionMatches(
+                        interaction,
                         interaction.guild.id,
                         club.club_id,
                         { forceRefresh: true }
@@ -96,7 +95,7 @@ module.exports = {
                 aggregateCompetitivePlayers(matches, club.club_id);
 
             if (!players.length) {
-                return interaction.editReply("No competitive friendly data stored yet.");
+                return interaction.editReply(`No ${dataLabel(interaction)} match data found yet.`);
             }
 
             const clubId = String(club.club_id);
@@ -106,8 +105,10 @@ module.exports = {
                 buildLinkedMaps(linkedRows);
             const description = [
                 infoBlock([
-                    "Competitive stats use stored Friendly Match data only",
-                    "Each command refreshes the friendly-match API before reading stored history"
+                    interaction.commandName === "casual"
+                        ? "Casual stats use League and Playoff matches only; friendlies are excluded."
+                        : "Competitive stats use Friendly matches only; league and playoff matches are excluded.",
+                    "Match data is refreshed from EA before calculating these totals."
                 ]),
                 "",
                 `\u2B50 **Highest AMR**\n${ranked(players, linkedMaps, "avgRating")}`,
@@ -120,7 +121,7 @@ module.exports = {
             const embed =
                 new EmbedBuilder()
                     .setColor("#ffffff")
-                    .setTitle(`\u{1F3C5} Competitive Top Players for ${underline(clubName)}`)
+                    .setTitle(`\u{1F3C5} ${interaction.commandName === "casual" ? "Casual" : "Competitive"} Top Players for ${underline(clubName)}`)
                     .setDescription(description.slice(0, 4096))
                     .setFooter(FOOTER);
 

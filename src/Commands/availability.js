@@ -157,6 +157,7 @@ async function clearMisses(interaction, user, sessionId) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("availability")
         .setDescription("Review or clear missed session availability")

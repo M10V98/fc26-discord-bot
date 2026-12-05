@@ -6,6 +6,7 @@ const {
 const db = require("../Utils/db");
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("unclaim")
         .setDescription("Unclaim your linked player"),

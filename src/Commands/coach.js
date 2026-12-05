@@ -5,6 +5,7 @@ const { analyze, loadArchivedMatches, comparePlayers } = require("../Services/ma
 const { FOOTER } = require("../Utils/embedStyle");
 
 module.exports = {
+    hidden: true,
     data: new SlashCommandBuilder()
         .setName("coach")
         .setDescription("Ask your AI football coach for a clear, evidence-led answer")

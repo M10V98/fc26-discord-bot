@@ -1,9 +1,4 @@
-const {
-    SlashCommandBuilder,
-    EmbedBuilder,
-    PermissionFlagsBits
-} = require("discord.js");
-
+const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 const { FOOTER, infoBlock } = require("../Utils/embedStyle");
 const { canUseAdminCommands } = require("../Utils/permissions");
 
@@ -14,48 +9,48 @@ function hasPermission(interaction, permission) {
 module.exports = {
     data: new SlashCommandBuilder()
         .setName("help")
-        .setDescription("Show the bot's main commands"),
+        .setDescription("Browse FC Valenza bot commands"),
 
     async execute(interaction) {
-        const isManager = canUseAdminCommands(interaction);
-        const canModerate = isManager || hasPermission(interaction, PermissionFlagsBits.ModerateMembers);
-        const lines = [
+        const manager = canUseAdminCommands(interaction);
+        const moderator = manager || hasPermission(interaction, PermissionFlagsBits.ModerateMembers);
+        const sections = [
             infoBlock([
-                isManager
-                    ? "Link your EA club, claim your player, then use the commands below to track your squad."
-                    : "Claim your player to see your profile and club stats.",
-                "League and playoff stats stay separate from competitive friendly stats."
+                "Pick a category command and choose an option from its list.",
+                "Competitive = friendly match data · Casual = league and playoff data."
             ]),
             "",
-            "**Matches & awards**",
-            "`/matches` shows recent results and match graphics. `/automode` posts live results and a recap when the session ends after 1 hour without activity.",
-            "`/sessionrecap` makes a recap on demand. `/awards` shows the last completed week; `/potn` nominates from a saved session or recent friendlies for manager approval.",
+            "**⚽ Match analysis**",
+            "`/competitive` → Recent Matches · Club Statistics · Top Players · Rating Leaderboard · Player Statistics · In-form Players · Last Five Match Graphic",
+            "`/casual` → the same views for league and playoff matches, plus League / Playoff Form Trends.",
+            "`/automode` → standalone live match tracking and end-of-session recap / POTN workflow.",
             "",
-            "**Players & club stats**",
-            "`/stats`, `/members`, `/fixtures`, `/top`, `/ratings`, `/leaderboard`, and `/in-form` cover club results, squad stats, and form.",
-            "`/player` has achievements, form, and player comparisons. `/playerstats` and `/career` show player records. `/playerbuilds` opens the FC 27 builder.",
-            "`/competitive` opens friendly-only match, player, rating, and form stats. `/claim` and `/unclaim` link or unlink your player.",
+            "**👤 Player tools · `/player`**",
+            "Achievements · Recent Form · Compare Players · Career Statistics · Club Player Statistics · Player Card · Player Builder · Player Chemistry · Claim / Unclaim · XP Tracking · XP Leaderboard.",
             "",
-            "**Football help**",
-            "`/coach` gives tactical advice or reviews recent matches. `/ask` answers general football questions.",
+            "**🏟️ Club tools · `/club`**",
+            "Club Statistics · Members · Top Players · VPG Fixtures and Results · Club Staff · Website Awards snapshot · Weekly Performance Index Awards · Tracked Average Ratings · linked club setup.",
+            "Staff and website award cards are copied club records. VPG supplies fixtures only; CPG remains on the CPG app.",
             "",
-            "**Sessions & community**",
-            "`/schedule` manages team sessions and RSVPs. `/quiz`, `/inform`, and `/staff` support the community.",
-            isManager ? "" : null,
-            isManager ? "**Manager tools**" : null,
-            isManager ? "`/club` manages linked clubs. `/adminclaim` links a player for another member. `/settings` configures bot channels. `/syncstats` updates match history." : null,
-            isManager ? "`/mod` manages moderation and staff actions." : null,
-            canModerate ? "" : null,
-            canModerate ? "**Moderation**" : null,
-            canModerate ? "Use `/mod` to warn, timeout, or ban members and review infractions." : null
+            "**🗓️ Sessions · `/session`**",
+            "Schedule a Session · Availability and Missed Marks · Session Recap · Player of the Night (including manual selection and public vote options).",
+            "",
+            "**💬 Club assistant**",
+            "`/ask` → ask about FC Valenza players, matches, stats, fixtures, awards, staff and history. Follow-up questions work within the same hour.",
+            "",
+            "**🎮 Community**",
+            "`/quiz` → play a football quiz with the server.",
+            manager ? "`/admin` → settings · link a player for a member · sync stats · reset tracked stats · event codes." : null,
+            moderator ? "`/mod` → moderation actions and member infractions." : null,
+            "",
+            "**Need help?** Run `/help` any time, then choose a category and its option."
         ].filter(value => value !== null);
 
         const embed = new EmbedBuilder()
-            .setColor("#27c3f3")
-            .setTitle("FC Valenza Bot · Help")
-            .setDescription(lines.join("\n"))
+            .setColor(0x27c3f3)
+            .setTitle("FC Valenza Bot · Command Guide")
+            .setDescription(sections.join("\n"))
             .setFooter(FOOTER);
-
-        await interaction.reply({ embeds: [embed] });
+        return interaction.reply({ embeds: [embed] });
     }
 };

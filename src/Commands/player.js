@@ -69,6 +69,15 @@ function achievementDefinitions(player) {
 }
 
 async function autocomplete(interaction) {
+    const section = interaction.options.getString("section");
+    const otherAutocomplete = {
+        career: require("./career"),
+        stats: require("./playerstats"),
+        chemistry: require("./chemistry")
+    }[section];
+    if (otherAutocomplete?.autocomplete) {
+        return otherAutocomplete.autocomplete(interaction);
+    }
     const focused =
         interaction.options.getFocused().toLowerCase();
     const rows =
@@ -200,77 +209,62 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName("player")
         .setDescription("Player tools")
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("achievements")
-                .setDescription("Show player achievements")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("Discord user with a claimed player")
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("form")
-                .setDescription("Show recent personal form")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("Discord user with a claimed player")
-                )
-                .addStringOption(option =>
-                    option
-                        .setName("mode")
-                        .setDescription("Stat source")
-                        .addChoices(
-                            { name: "Divisions", value: "divisions" },
-                            { name: "Competitive", value: "competitive" }
-                        )
-                )
-                .addIntegerOption(option =>
-                    option
-                        .setName("matches")
-                        .setDescription("Recent match window")
-                        .addChoices(
-                            { name: "Last 10", value: 10 },
-                            { name: "Last 5", value: 5 }
-                        )
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("compare")
-                .setDescription("Compare two claimed players")
-                .addUserOption(option =>
-                    option
-                        .setName("player1")
-                        .setDescription("First Discord user")
-                        .setRequired(true)
-                )
-                .addUserOption(option =>
-                    option
-                        .setName("player2")
-                        .setDescription("Second Discord user")
-                        .setRequired(true)
-                )
-        ),
+        .addStringOption(option => option.setName("section").setDescription("Choose a player tool").setRequired(true).addChoices(
+            { name: "Achievements", value: "achievements" },
+            { name: "Recent Form", value: "form" },
+            { name: "Compare Players", value: "compare" },
+            { name: "Career Statistics", value: "career" },
+            { name: "Club Player Statistics", value: "stats" },
+            { name: "Player Card", value: "card" },
+            { name: "Player Builder", value: "builder" },
+            { name: "Player Chemistry", value: "chemistry" },
+            { name: "Claim a Player", value: "claim" },
+            { name: "Unclaim a Player", value: "unclaim" },
+            { name: "XP Tracking", value: "xp" },
+            { name: "XP Leaderboard", value: "leaderboard" }
+        ))
+        .addUserOption(option => option.setName("user").setDescription("Discord user with a claimed player"))
+        .addStringOption(option => option.setName("player").setDescription("Claimed player name").setAutocomplete(true))
+        .addUserOption(option => option.setName("player1").setDescription("First Discord user for a comparison"))
+        .addUserOption(option => option.setName("player2").setDescription("Second Discord user for a comparison"))
+        .addStringOption(option => option.setName("mode").setDescription("Stat source").addChoices({ name: "Divisions", value: "divisions" }, { name: "Competitive Friendlies", value: "competitive" }))
+        .addIntegerOption(option => option.setName("matches").setDescription("Recent match window").addChoices({ name: "Last 10", value: 10 }, { name: "Last 5", value: 5 }))
+        .addStringOption(option => option.setName("footballer").setDescription("Professional footballer photo to use"))
+        .addStringOption(option => option.setName("style").setDescription("Player card design").addChoices({ name: "Style 1 · FC Valenza", value: "nxt" }, { name: "Style 2 · FUT inspired", value: "fut" }))
+        .addAttachmentOption(option => option.setName("image").setDescription("Your own card image"))
+        .addIntegerOption(option => option.setName("page").setDescription("Roster page"))
+        .addStringOption(option => option.setName("scope").setDescription("XP leaderboard range").addChoices({ name: "Current season", value: "season" }, { name: "All time", value: "alltime" })),
 
     autocomplete,
 
     async execute(interaction) {
+        const selectedSection = interaction.options.getString("section");
+        const extraSections = {
+            career: require("./career"),
+            stats: require("./playerstats"),
+            card: require("./playercard"),
+            builder: require("./playerbuilder"),
+            chemistry: require("./chemistry"),
+            claim: require("./claim"),
+            unclaim: require("./unclaim"),
+            xp: require("./xptracking"),
+            leaderboard: require("./leaderboard")
+        };
+        if (extraSections[selectedSection]) {
+            return extraSections[selectedSection].execute(interaction);
+        }
+
         await interaction.deferReply();
 
         try {
-            const subcommand =
-                interaction.options.getSubcommand();
+            const subcommand = selectedSection;
 
             if (subcommand === "achievements") {
                 const linked =
                     await resolvePlayer(interaction, "player");
 
                 if (!linked) {
-                    return privateReply(interaction, "Use /claim first, mention a claimed user, or choose a player.");
+                    return privateReply(interaction, "Choose `/player` → Claim a Player first, mention a claimed user, or choose a player.");
                 }
 
                 const player =
@@ -330,14 +324,14 @@ module.exports = {
                     await getClub(interaction);
 
                 if (!club) {
-                    return privateReply(interaction, "No club linked. Use /club server add first.");
+                    return privateReply(interaction, "No club linked. Ask a manager to choose `/club` → Add Linked Club.");
                 }
 
                 const linked =
                     await resolvePlayer(interaction, "player");
 
                 if (!linked) {
-                    return privateReply(interaction, "Use /claim first, mention a claimed user, or choose a player.");
+                    return privateReply(interaction, "Choose `/player` → Claim a Player first, mention a claimed user, or choose a player.");
                 }
 
                 const mode =
@@ -417,7 +411,7 @@ module.exports = {
                     await getClub(interaction);
 
                 if (!club) {
-                    return privateReply(interaction, "No club linked. Use /club server add first.");
+                    return privateReply(interaction, "No club linked. Ask a manager to choose `/club` → Add Linked Club.");
                 }
 
                 const first =

@@ -3,6 +3,8 @@ const {
 } = require("discord.js");
 
 const sections = {
+    graphic: require("./Matches"),
+    divisionform: require("./inform"),
     matches: require("./compmatches"),
     stats: require("./compstats"),
     top: require("./comptop"),
@@ -11,28 +13,34 @@ const sections = {
     form: require("./compin-form")
 };
 
-module.exports = {
-    data: new SlashCommandBuilder()
-        .setName("competitive")
-        .setDescription("View competitive match and player data")
+function categoryCommand(name, description) {
+    const sectionChoices = [
+        { name: "Recent Matches", value: "matches" },
+        { name: "Club Statistics", value: "stats" },
+        { name: "Top Players", value: "top" },
+        { name: "Rating Leaderboard", value: "ratings" },
+        { name: "Player Statistics", value: "player" },
+        { name: "In-form Players", value: "form" },
+        { name: "Last Five Match Graphic", value: "graphic" }
+    ];
+    if (name === "casual") {
+        sectionChoices.push({ name: "League / Playoff Form Trends", value: "divisionform" });
+    }
+
+    return new SlashCommandBuilder()
+        .setName(name)
+        .setDescription(description)
         .addStringOption(option =>
             option
                 .setName("section")
-                .setDescription("Choose the competitive data to view")
+                .setDescription("Choose the data to view")
                 .setRequired(true)
-                .addChoices(
-                    { name: "Recent Matches", value: "matches" },
-                    { name: "Club Statistics", value: "stats" },
-                    { name: "Top Players", value: "top" },
-                    { name: "Rating Leaderboard", value: "ratings" },
-                    { name: "Player Statistics", value: "player" },
-                    { name: "In-form Players", value: "form" }
-                )
+                .addChoices(...sectionChoices)
         )
         .addUserOption(option =>
             option
                 .setName("user")
-                .setDescription("User for Player Statistics")
+                .setDescription("Discord user for Player Statistics")
         )
         .addStringOption(option =>
             option
@@ -48,7 +56,12 @@ module.exports = {
                     { name: "Last 5 matches", value: 5 },
                     { name: "Last 10 matches", value: 10 }
                 )
-        ),
+        );
+}
+
+module.exports = {
+    data: categoryCommand("competitive", "View friendly match and player data"),
+    casualData: categoryCommand("casual", "View league and playoff match data"),
 
     async autocomplete(interaction) {
         return sections.player.autocomplete(interaction);

@@ -228,6 +228,7 @@ async function handleMembersPageButton(interaction) {
 }
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("members")
         .setDescription(
