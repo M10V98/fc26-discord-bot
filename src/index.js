@@ -44,6 +44,7 @@ const {
     handleMoreOptionsAction,
     handleMoreOptionsButton,
     handleRecommendedXiButton,
+    handleScheduledMessageDelete,
     handleSessionButton,
     notifyMemberOfActiveSessions,
     removeMemberFromScheduledSessions,
@@ -63,6 +64,12 @@ const client = new Client({
 });
 
 client.commands = new Collection();
+
+client.on(Events.MessageDelete, message => {
+    handleScheduledMessageDelete(message).catch(error => {
+        console.error("Could not cancel a deleted scheduled session:", error.message);
+    });
+});
 
 console.log("ENV CHECK:");
 console.log("TOKEN:", Boolean(process.env.TOKEN));

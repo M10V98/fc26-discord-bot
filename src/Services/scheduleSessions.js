@@ -428,6 +428,14 @@ function formatRelativeTime(startsAt) {
     return `<t:${unix}:R>`;
 }
 
+async function availabilityPlayerName(client, guild, userId) {
+    const member = guild.members.cache.get(String(userId)) ||
+        await guild.members.fetch(String(userId)).catch(() => null);
+    if (member) return `<@${member.id}>`;
+    const user = await client.users.fetch(String(userId)).catch(() => null);
+    return user?.username || "Former club player";
+}
+
 function mentionList(ids) {
     if (!ids.length) return "No one yet";
     return ids.map(id => `<@${id}>`).join("\n").slice(0, 1024);
@@ -1634,6 +1642,33 @@ async function cleanupSession(client, session) {
     );
 }
 
+async function handleScheduledMessageDelete(message) {
+    if (!message?.guildId || !message.id || !clientRef) return false;
+    const session = await db.get(
+        `SELECT * FROM scheduled_sessions WHERE guild_id = ? AND message_id = ?`,
+        [message.guildId, message.id]
+    );
+    if (!session || Number(session.ends_at || session.starts_at) <= Date.now()) return false;
+
+    await db.run(
+        `DELETE FROM scheduled_sessions WHERE session_id = ?`,
+        [session.session_id]
+    );
+    await db.run(
+        `DELETE FROM scheduled_session_notices WHERE session_id = ?`,
+        [session.session_id]
+    );
+    if (session.role_id) {
+        const guild = message.guild || await clientRef.guilds.fetch(message.guildId).catch(() => null);
+        const role = await guild?.roles.fetch(session.role_id).catch(() => null);
+        if (role?.editable) {
+            await role.delete("Scheduled session post was deleted before the session ended").catch(() => null);
+        }
+    }
+    console.log(`Cancelled scheduled session ${session.session_id} after its RSVP post was deleted early.`);
+    return true;
+}
+
 async function recordAvailabilityMisses(client, guild, session) {
     const invited = await db.all(
         `SELECT user_id FROM scheduled_session_notices
@@ -1742,22 +1777,24 @@ async function recordAvailabilityMisses(client, guild, session) {
         : "";
     for (let index = 0; index < followUps.length; index += 8) {
         const batch = followUps.slice(index, index + 8);
-        const content = [
-            `📋 **Availability follow-up · ${sessionTitle}**${sessionTime}`,
-            ...batch.map(miss =>
-                `• <@${miss.user_id}> · missed **${miss.missCount}** session${miss.missCount === 1 ? "" : "s"}` +
+        const lines = await Promise.all(batch.map(async miss => {
+            const playerName = await availabilityPlayerName(client, guild, miss.user_id);
+            return `• **${playerName}** · missed **${miss.missCount}** session${miss.missCount === 1 ? "" : "s"}` +
                 (miss.isWarningPoint
                     ? miss.dmSent
                         ? " · ⚠️ automatic warning sent"
                         : " · ⚠️ automatic warning recorded; DM could not be delivered"
-                    : "")
-            )
+                    : "");
+        }));
+        const content = [
+            `📋 **Availability follow-up · ${sessionTitle}**${sessionTime}`,
+            ...lines
         ].join("\n");
         await vipChannel.send({
             content,
             allowedMentions: {
-                users: batch.map(miss => miss.user_id),
-                parse: []
+                parse: [],
+                users: batch.map(miss => miss.user_id)
             }
         });
     }
@@ -2110,6 +2147,7 @@ module.exports = {
     handleRecurringSessionModal,
     handleRecommendedXiButton,
     handleSessionButton,
+    handleScheduledMessageDelete,
     parseDateTime,
     parseDurationMinutes,
     refreshLiveSessionMessages,
