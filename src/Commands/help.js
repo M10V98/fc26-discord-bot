@@ -37,6 +37,7 @@ module.exports = {
             "",
             "**💬 Club assistant**",
             "`/ask` → ask about FC Valenza players, matches, stats, fixtures, awards, staff and history. Follow-up questions work within the same hour.",
+            "`/teach` → submit a club fact and its answer so the assistant can use verified information.",
             "",
             "**🎮 Community**",
             "`/quiz` → play a football quiz with the server.",
