@@ -159,23 +159,22 @@ async function clearMisses(interaction, user, sessionId) {
 module.exports = {
     data: new SlashCommandBuilder()
         .setName("availability")
-        .setDescription("Review and manage missed session availability")
-        .addSubcommand(subcommand => subcommand
-            .setName("missed")
-            .setDescription("View missed availability totals and session history")
-            .addUserOption(option => option
-                .setName("user")
-                .setDescription("Optional player to inspect")))
-        .addSubcommand(subcommand => subcommand
-            .setName("clear")
-            .setDescription("Remove an incorrect missed availability mark")
-            .addUserOption(option => option
-                .setName("user")
-                .setDescription("Optional player; omit it to clear everyone for a selected session"))
-            .addStringOption(option => option
-                .setName("session")
-                .setDescription("Choose a specific missed session; leave blank to clear all")
-                .setAutocomplete(true))),
+        .setDescription("Review or clear missed session availability")
+        .addStringOption(option => option
+            .setName("action")
+            .setDescription("Choose what to do")
+            .setRequired(true)
+            .addChoices(
+                { name: "Review missed availability", value: "missed" },
+                { name: "Clear missed marks", value: "clear" }
+            ))
+        .addUserOption(option => option
+            .setName("user")
+            .setDescription("Optional player to inspect or clear"))
+        .addStringOption(option => option
+            .setName("session")
+            .setDescription("Optional session; clear it alone to remove marks for everyone")
+            .setAutocomplete(true)),
 
     async autocomplete(interaction) {
         const user = interaction.options.getUser("user");
@@ -209,7 +208,7 @@ module.exports = {
         if (!canUseAdminCommands(interaction)) {
             return interaction.editReply("Only administrators or Managers can review availability records.");
         }
-        const action = interaction.options.getSubcommand();
+        const action = interaction.options.getString("action");
         if (action === "missed") {
             return showMissed(interaction, interaction.options.getUser("user"));
         }
