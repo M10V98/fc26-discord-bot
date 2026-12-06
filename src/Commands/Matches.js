@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, AttachmentBuilder } = require("discord.js");
 const db = require("../Utils/db");
+const eaApi = require("../Services/eaApi");
 const { generateRecentMatchesInfographic } = require("../Services/matchInfographic");
 const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 
