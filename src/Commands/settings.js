@@ -26,7 +26,8 @@ function settingsEmbed(settings) {
                 `${settings.schedulePreTagMinutes} minutes before kick-off`,
                 "",
                 "**Announcements**",
-                "<#1569421943281553478> · weekly awards"
+                "<#1571171842906005686> · weekly award approval",
+                "<#1569421943281553478> · approved awards"
             ].join("\n")
         )
         .setFooter(FOOTER);

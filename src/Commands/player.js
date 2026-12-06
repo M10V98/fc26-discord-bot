@@ -211,6 +211,7 @@ module.exports = {
         .setDescription("Player tools")
         .addStringOption(option => option.setName("section").setDescription("Choose a player tool").setRequired(true).addChoices(
             { name: "Achievements", value: "achievements" },
+            { name: "Award History", value: "awards" },
             { name: "Recent Form", value: "form" },
             { name: "Compare Players", value: "compare" },
             { name: "Career Statistics", value: "career" },
@@ -258,6 +259,37 @@ module.exports = {
 
         try {
             const subcommand = selectedSection;
+
+            if (subcommand === "awards") {
+                const linked = await resolvePlayer(interaction, "player");
+                if (!linked) return privateReply(interaction, "Choose a linked player or Discord user to view their official award history.");
+                const records = await db.all(
+                    `SELECT award_type, formation_slot, award_start, player_name, value, stats_json
+                     FROM club_award_history
+                     WHERE guild_id = ? AND (player_id = ? OR discord_id = ? OR LOWER(player_name) = LOWER(?)) AND status = 'approved'
+                     ORDER BY award_start DESC, award_type LIMIT 20`,
+                    [interaction.guild.id, String(linked.player_id || ""), String(linked.discord_id || ""), String(linked.player_name || "")]
+                );
+                const awardLabel = value => String(value || "").split("_").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+                const description = records.length ? records.map(record => {
+                    const date = new Date(Number(record.award_start)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+                    const detail = record.formation_slot ? ` · ${record.formation_slot}` : "";
+                    const unit = { top_goalscorer: "goals", top_assister: "assists", top_passer: "passes", top_tackler: "tackles" }[record.award_type];
+                    let value = `${number(record.value, unit ? 0 : 1)} ${unit || "PI"}`;
+                    if (record.award_type === "team_of_week") {
+                        let stats = {};
+                        try { stats = JSON.parse(record.stats_json || "{}"); } catch {}
+                        value = `${number(stats.performanceIndex, 1)} PI`;
+                    }
+                    return `🏅 **${awardLabel(record.award_type)}${detail}** · ${date} · ${value}`;
+                }).join("\n") : "No approved weekly awards are recorded for this player yet.";
+                const embed = new EmbedBuilder()
+                    .setColor(0xffcf52)
+                    .setTitle(`🏆 Award History · ${linked.player_name || linked.player_id}`)
+                    .setDescription(description)
+                    .setFooter({ text: "Only manager-approved weekly awards are listed." });
+                return interaction.editReply({ embeds: [embed] });
+            }
 
             if (subcommand === "achievements") {
                 const linked =

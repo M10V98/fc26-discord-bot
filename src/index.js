@@ -483,6 +483,10 @@ if (isAdminClaimMenu) {
             }
 
             if (interaction.isButton()) {
+                if (interaction.customId.startsWith("weekly_awards_approve:") || interaction.customId.startsWith("weekly_awards_dismiss:")) {
+                    await require("./Services/weeklyAwardsScheduler").handleWeeklyAwardsApproval(interaction);
+                    return;
+                }
                 if (interaction.customId.startsWith("potn_vote:") || interaction.customId.startsWith("potn_vote_close:")) {
                     await require("./Services/potn").handlePotnVoteButton(interaction);
                     return;

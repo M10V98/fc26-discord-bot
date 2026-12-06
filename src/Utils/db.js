@@ -229,6 +229,28 @@ CREATE TABLE IF NOT EXISTS active_check_states (
     )
     `,
     `
+    CREATE TABLE IF NOT EXISTS club_award_history (
+        award_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        guild_id TEXT NOT NULL,
+        club_id TEXT NOT NULL,
+        award_start INTEGER NOT NULL,
+        award_end INTEGER NOT NULL,
+        award_type TEXT NOT NULL,
+        formation_slot TEXT NOT NULL DEFAULT '',
+        player_id TEXT NOT NULL,
+        player_name TEXT NOT NULL,
+        discord_id TEXT,
+        value REAL,
+        stats_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at INTEGER NOT NULL,
+        resolved_at INTEGER,
+        UNIQUE (guild_id, club_id, award_start, award_type, formation_slot)
+    )
+    `,
+    `CREATE INDEX IF NOT EXISTS idx_club_award_history_player ON club_award_history (guild_id, player_id, status, award_start DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_club_award_history_discord ON club_award_history (guild_id, discord_id, status, award_start DESC)`,
+    `
     CREATE TABLE IF NOT EXISTS potn_proposals (
         guild_id TEXT NOT NULL,
         club_id TEXT NOT NULL DEFAULT '',
