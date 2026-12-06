@@ -148,8 +148,8 @@ function truncate(value, maxLength) {
 }
 
 function toNumber(value) {
-
-    return Number(value || 0);
+    const parsed = Number(value || 0);
+    return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function percent(made, attempts) {
@@ -180,8 +180,9 @@ function titleCase(value) {
 }
 
 function formatDate(timestamp) {
-
-    return new Date(Number(timestamp) * 1000)
+    const value = Number(timestamp);
+    if (!Number.isFinite(value) || value <= 0) return "Date TBC";
+    return new Date(value * 1000)
         .toLocaleDateString("en-GB", {
             weekday: "long",
             day: "numeric",
@@ -226,6 +227,7 @@ function buildRows(players) {
 
             const player =
                 enrichPlayerStats(rawPlayer);
+            const isMotm = String(player.mom ?? "") === "1";
             const position = player.pos || player.position || player.positionName || player.favoritePosition || "Player";
 
             const hasPassData = rawPlayer.passattempts != null || rawPlayer.passesmade != null;
@@ -239,12 +241,12 @@ function buildRows(players) {
                 : "—";
 
             const badges = [
-                player.mom === "1" ? "MOTM" : ""
+                isMotm ? "MOTM" : ""
             ].filter(Boolean);
 
             return {
                 name: player.playername || "Player",
-                motm: player.mom === "1",
+                motm: isMotm,
                 badges: badges.join(" "),
                 position: titleCase(position),
                 archetype: player.archetype || archetypes[String(player.archetypeid)] || "—",
@@ -609,7 +611,7 @@ function summarizeContributors(players, stat) {
     return list.map(player => `${player.name}${player.value > 1 ? ` ×${player.value}` : ""}`).join(" · ");
 }
 
-async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "Our Club") {
+async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "Our Club", sourceLabel = "MATCHES") {
     const clubId = String(ourClubId);
     const validMatches = (matches || [])
         .filter(match => Object.keys(match?.clubs || {}).length >= 2 && match.clubs?.[clubId])
@@ -633,7 +635,7 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
         `<rect x="55" y="160" width="1810" height="2085" rx="14" fill="rgba(3,11,23,.82)" stroke="rgba(41,201,255,.72)" stroke-width="2"/>`,
         `<rect x="55" y="160" width="1810" height="6" fill="#29c9ff"/>`,
         text(960, 57, `${truncate(clubName, 22).toUpperCase()}  ·  LAST ${validMatches.length} MATCHES`, { size: 31, weight: 950, anchor: "middle", fill: "#d8e8fa" }),
-        text(960, 112, `ALL COMPETITIONS   ·   ${wins}W  ${draws}D  ${losses}L   ·   ${goalsFor} FOR / ${goalsAgainst} AGAINST`, { size: 23, weight: 800, anchor: "middle", fill: "#b9c9de" })
+        text(960, 112, `${String(sourceLabel).toUpperCase()}   ·   ${wins}W  ${draws}D  ${losses}L   ·   ${goalsFor} FOR / ${goalsAgainst} AGAINST`, { size: 23, weight: 800, anchor: "middle", fill: "#b9c9de" })
     ];
 
     const savedClubBadge = validMatches
@@ -656,7 +658,9 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
             id,
             player: enrichPlayerStats(raw)
         }));
-        const mvp = roster.find(item => item.player.mom === "1") || roster.slice().sort((a, b) => toNumber(b.player.rating) - toNumber(a.player.rating))[0];
+        const mvp = roster.find(item => String(item.player.mom ?? "") === "1") || roster
+            .filter(item => toNumber(item.player.rating) > 0)
+            .sort((a, b) => toNumber(b.player.rating) - toNumber(a.player.rating))[0] || null;
         const ourGoals = toNumber(our.goals), opponentGoals = toNumber(opponent.goals);
         const resultColor = ourGoals > opponentGoals ? "#21df9a" : ourGoals < opponentGoals ? "#ff5474" : "#c8d3e2";
         const opponentName = opponent.details?.name || "Opposition";
@@ -674,7 +678,7 @@ async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "
             rowText(1170, yTop + 148, opponentName, 24, { size: 42, weight: 900, anchor: "start" }),
             `<line x1="102" y1="${yTop + 205}" x2="1815" y2="${yTop + 205}" stroke="rgba(57,91,127,.48)" stroke-width="1"/>`,
             `<line x1="960" y1="${yTop + 220}" x2="960" y2="${yTop + 372}" stroke="rgba(57,91,127,.56)" stroke-width="1"/>`,
-            text(110, yTop + 265, `CLUB MVP  ·  ${mvp?.player.playername || "Not recorded"}${mvp ? `  ·  ${toNumber(mvp.player.rating).toFixed(1)} RTG` : ""}`, { size: 25, weight: 900, fill: "#ffcf52" }),
+            rowText(110, yTop + 265, `MATCH MVP  ·  ${mvp?.player.playername || "Not recorded"}${mvp ? `  ·  ${toNumber(mvp.player.rating).toFixed(1)} RTG` : ""}`, 68, { size: 25, weight: 900, fill: "#ffcf52" }),
             text(110, yTop + 310, "GOALS", { size: 21, weight: 950, fill: "#ff7188" }),
             rowText(240, yTop + 310, summarizeContributors(players, "goals"), 54, { size: 22, weight: 750, fill: "#f2f5fa" }),
             text(110, yTop + 360, "ASSISTS", { size: 21, weight: 950, fill: "#29c9ff" }),

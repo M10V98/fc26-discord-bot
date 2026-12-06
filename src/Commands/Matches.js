@@ -25,7 +25,10 @@ module.exports = {
             if (!matches?.length) return interaction.editReply(`No ${dataLabel(interaction)} matches found for this club yet.`);
 
             const clubName = info?.[clubId]?.name || matches[0]?.clubs?.[clubId]?.details?.name || club.club_name || "Club";
-            const graphic = await generateRecentMatchesInfographic(matches, clubId, clubName);
+            const sourceLabel = dataLabel(interaction) === "friendly"
+                ? "FRIENDLIES ONLY"
+                : "LEAGUE + PLAYOFFS";
+            const graphic = await generateRecentMatchesInfographic(matches, clubId, clubName, sourceLabel);
             if (!graphic) return interaction.editReply("I couldn't build the recent-match graphic because the match data was incomplete.");
 
             return interaction.editReply({
