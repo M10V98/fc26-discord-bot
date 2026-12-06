@@ -1990,31 +1990,17 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName("quiz")
         .setDescription("Football quiz")
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("start")
-                .setDescription("Start a continuous timed quiz")
-                .addStringOption(option =>
-                    option
-                        .setName("mode")
-                        .setDescription("Full quiz keeps the existing quiz mix")
-                        .addChoices(
-                            {
-                                name: "Full Quiz",
-                                value: "full"
-                            }
-                        )
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("leaderboard")
-                .setDescription("Show quiz leaderboard")
-        ),
+        .addStringOption(option => option.setName("section").setDescription("Choose a quiz tool").setRequired(true).addChoices(
+            { name: "Start a Quiz", value: "start" },
+            { name: "Quiz Leaderboard", value: "leaderboard" }
+        ))
+        .addStringOption(option => option.setName("mode").setDescription("Question mix").addChoices(
+            { name: "Full Quiz", value: "full" }
+        )),
 
     async execute(interaction) {
         const subcommand =
-            interaction.options.getSubcommand();
+            interaction.options.getString("section");
 
         if (subcommand === "leaderboard") {
             await interaction.deferReply();

@@ -376,124 +376,29 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName("mod")
         .setDescription("Moderation tools")
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("warn")
-                .setDescription("Warn a user")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("User to warn")
-                        .setRequired(true)
-                )
-                .addStringOption(option =>
-                    option
-                        .setName("reason")
-                        .setDescription("Reason")
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("infractions")
-                .setDescription("Show server infractions or a user's infractions")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("User to inspect")
-                        .setRequired(false)
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("resetwarnings")
-                .setDescription("Reset a user's warning count")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("User to reset warnings for")
-                        .setRequired(true)
-                )
-                .addStringOption(option =>
-                    option
-                        .setName("reset")
-                        .setDescription("How many warnings to remove")
-                        .setRequired(true)
-                        .addChoices(
-                            {
-                                name: "Complete reset",
-                                value: "all"
-                            },
-                            {
-                                name: "Remove 1 warning",
-                                value: "1"
-                            },
-                            {
-                                name: "Remove 2 warnings",
-                                value: "2"
-                            }
-                        )
-                )
-                .addStringOption(option =>
-                    option
-                        .setName("reason")
-                        .setDescription("Reason for resetting warnings")
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("warnings")
-                .setDescription("Show a user's warnings only")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("User to inspect warnings for")
-                        .setRequired(true)
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("timeout")
-                .setDescription("Timeout a user")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("User to timeout")
-                        .setRequired(true)
-                )
-                .addIntegerOption(option =>
-                    option
-                        .setName("minutes")
-                        .setDescription("Timeout length in minutes")
-                )
-                .addStringOption(option =>
-                    option
-                        .setName("reason")
-                        .setDescription("Reason")
-                )
-        )
-        .addSubcommand(subcommand =>
-            subcommand
-                .setName("ban")
-                .setDescription("Ban a user")
-                .addUserOption(option =>
-                    option
-                        .setName("user")
-                        .setDescription("User to ban")
-                        .setRequired(true)
-                )
-                .addStringOption(option =>
-                    option
-                        .setName("reason")
-                        .setDescription("Reason")
-                )
-        ),
+        .addStringOption(option => option.setName("action").setDescription("Choose a moderation action").setRequired(true).addChoices(
+            { name: "Warn a member", value: "warn" },
+            { name: "View infractions", value: "infractions" },
+            { name: "View warnings", value: "warnings" },
+            { name: "Reset warnings", value: "resetwarnings" },
+            { name: "Timeout a member", value: "timeout" },
+            { name: "Ban a member", value: "ban" }
+        ))
+        .addUserOption(option => option.setName("user").setDescription("Member to act on or inspect"))
+        .addStringOption(option => option.setName("reason").setDescription("Reason for this action"))
+        .addStringOption(option => option.setName("reset").setDescription("Warnings to remove").addChoices(
+            { name: "Complete reset", value: "all" },
+            { name: "Remove 1 warning", value: "1" },
+            { name: "Remove 2 warnings", value: "2" }
+        ))
+        .addIntegerOption(option => option.setName("minutes").setDescription("Timeout length in minutes").setMinValue(1).setMaxValue(40320)),
 
     async execute(interaction) {
         await interaction.deferReply();
 
         try {
             const subcommand =
-                interaction.options.getSubcommand();
+                interaction.options.getString("action");
 
             if (!canUseModSubcommand(interaction, subcommand)) {
                 return interaction.editReply(
@@ -506,6 +411,13 @@ module.exports = {
             const reason =
                 interaction.options.getString("reason") ||
                 "No reason provided";
+
+            if (["warn", "warnings", "resetwarnings", "timeout", "ban"].includes(subcommand) && !user) {
+                return interaction.editReply("Choose a member in the **user** field for this action.");
+            }
+            if (subcommand === "resetwarnings" && !interaction.options.getString("reset")) {
+                return interaction.editReply("Choose how many warnings to remove in the **reset** field.");
+            }
 
             if (subcommand === "infractions") {
                 const payload =
