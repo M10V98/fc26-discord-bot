@@ -6,6 +6,7 @@ const db = require("../Utils/db");
 const { canUseAdminCommands } = require("../Utils/permissions");
 
 module.exports = {
+    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("teach")
         .setDescription("Teach the bot a fact or submit one for approval")
