@@ -154,14 +154,20 @@ async function getStoredCompetitiveMatches(guildId, clubId, options = {}) {
 }
 
 async function refreshAndGetCompetitiveMatches(guildId, clubId, options = {}) {
-    await syncCompetitiveMatches(
-        guildId,
-        clubId,
-        {
-            forceRefresh: Boolean(options.forceRefresh),
-            maxResultCount: options.maxResultCount || 100
-        }
-    );
+    try {
+        await syncCompetitiveMatches(
+            guildId,
+            clubId,
+            {
+                forceRefresh: Boolean(options.forceRefresh),
+                maxResultCount: options.maxResultCount || 100
+            }
+        );
+    } catch (error) {
+        // Keep the graphic and other competitive views useful during a short EA outage.
+        // A failed refresh should not prevent us from serving matches already archived.
+        console.warn(`[Competitive] Refresh failed for club ${clubId}; using stored matches: ${error.message}`);
+    }
 
     return getStoredCompetitiveMatches(
         guildId,

@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, AttachmentBuilder } = require("discord.js");
-const db = require("../Utils/db");
 const eaApi = require("../Services/eaApi");
+const { getDefaultClub } = require("../Services/clubLinks");
 const { generateRecentMatchesInfographic } = require("../Services/matchInfographic");
 const { getCompetitionMatches, dataLabel } = require("../Services/competitionData");
 
@@ -14,10 +14,7 @@ module.exports = {
         await interaction.deferReply();
 
         try {
-            const club = await db.get(
-                "SELECT * FROM guild_clubs WHERE guild_id = ? AND is_default = 1",
-                [interaction.guild.id]
-            );
+            const club = await getDefaultClub(interaction.guild.id);
             if (!club) return interaction.editReply("No club is linked yet. Ask a manager to use `/club server add`.");
 
             const clubId = String(club.club_id);
@@ -36,8 +33,8 @@ module.exports = {
                 files: [new AttachmentBuilder(graphic, { name: "recent-matches.png" })]
             });
         } catch (error) {
-            console.error("matches error:", error);
-            return interaction.editReply("Failed to load the recent-match graphic.");
+            console.error("recent match graphic error:", error);
+            return interaction.editReply("I couldn’t build the recent-match graphic right now. Please try again shortly; the failure has been logged for repair.");
         }
     }
 };
