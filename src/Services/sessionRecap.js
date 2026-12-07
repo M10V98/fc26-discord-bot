@@ -4,7 +4,7 @@ const db = require("../Utils/db");
 const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
 const { scoreRow, positionGroup } = require("./clubAwards");
-const { normalizeFriendlyScore } = require("../Utils/matchScore");
+const { normalizeFriendlyScore, isEligibleAwardMatch } = require("../Utils/matchScore");
 
 const W = 1920, H = 1080;
 const esc = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -70,6 +70,9 @@ async function buildSessionRecap(guildId, clubId, startSeconds, endSeconds = Mat
         if (!club || !opponent) continue;
         const ourGoals = n(club.goals), oppGoals = n(opponent.goals); gf += ourGoals; ga += oppGoals;
         if (ourGoals > oppGoals) wins++; else if (ourGoals < oppGoals) losses++; else draws++;
+        // Keep the result in the session record, but don't let very short
+        // matches distort player appearances or the recap Performance Index.
+        if (!isEligibleAwardMatch(match, 15)) continue;
         for (const [id, raw] of Object.entries(match.players?.[String(clubId)] || {})) {
             const p = enrichPlayerStats(raw);
             const row = players.get(id) || { id, name: p.playername || id, apps: 0, rating: 0, goals: 0, assists: 0, shots: 0, passes: 0, passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0, blocks: 0, saves: 0, cleanSheets: 0, motm: 0, roles: new Map(), positions: new Map() };

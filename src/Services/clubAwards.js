@@ -1,7 +1,7 @@
 const db = require("../Utils/db");
 const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
-const { normalizeFriendlyScore, isFriendly } = require("../Utils/matchScore");
+const { normalizeFriendlyScore, isFriendly, isEligibleAwardMatch } = require("../Utils/matchScore");
 const { rolePositions } = require("./recommendedLineup");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -298,7 +298,7 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
     for (const stored of archived) {
         let match;
         try { match = normalizeFriendlyScore(JSON.parse(stored.match_json), clubId); } catch { continue; }
-        if (!isFriendly(match, clubId)) continue;
+        if (!isFriendly(match, clubId) || !isEligibleAwardMatch(match, 15)) continue;
         friendlyMatchCount++;
         const our = match.clubs?.[String(clubId)];
         if (!our) continue;

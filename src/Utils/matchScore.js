@@ -13,6 +13,22 @@ function playerGoals(players) {
     }, 0);
 }
 
+// EA does not provide a match-level duration consistently. Use the longest
+// recorded player appearance across both sides as the match duration proxy.
+function matchDurationSeconds(match) {
+    const seconds = Object.values(match?.players || {}).flatMap(roster =>
+        Object.values(roster || {}).map(player => Number(player?.secondsPlayed))
+    ).filter(value => Number.isFinite(value) && value > 0);
+    return seconds.length ? Math.max(...seconds) : null;
+}
+
+function isEligibleAwardMatch(match, minimumMinutes = 15) {
+    const duration = matchDurationSeconds(match);
+    // Older EA records can omit secondsPlayed. Preserve those records; only
+    // exclude games that are positively known to be shorter than the cutoff.
+    return duration === null || duration >= minimumMinutes * 60;
+}
+
 // Friendlies can report the EA 3–0 leave score after extra time even when
 // both teams have goal events recorded. Only replace that score when both
 // player ledgers provide evidence; otherwise keep EA's result untouched.
@@ -48,4 +64,4 @@ function normalizeFriendlyScore(match, clubId) {
     };
 }
 
-module.exports = { normalizeFriendlyScore, isFriendly, playerGoals };
+module.exports = { normalizeFriendlyScore, isFriendly, playerGoals, matchDurationSeconds, isEligibleAwardMatch };
