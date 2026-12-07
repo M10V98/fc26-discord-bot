@@ -431,6 +431,7 @@ CREATE TABLE IF NOT EXISTS active_check_states (
         can_play TEXT DEFAULT '[]',
         cannot_play TEXT DEFAULT '[]',
         maybe_play TEXT DEFAULT '[]',
+        closing INTEGER NOT NULL DEFAULT 0,
         recurrence_days INTEGER,
         recurrence_post_minutes INTEGER,
         recurrence_delete_minutes INTEGER,
@@ -725,6 +726,7 @@ async function init() {
     await ensureColumn("scheduled_sessions", "next_recurrence_at", "INTEGER");
     await ensureColumn("scheduled_sessions", "response_reminder_sent_at", "INTEGER");
     await ensureColumn("scheduled_sessions", "maybe_reminder_sent_at", "INTEGER");
+    await ensureColumn("scheduled_sessions", "closing", "INTEGER NOT NULL DEFAULT 0");
     await ensureColumn("active_check_states", "admin_message_id", "TEXT");
 
     await ensureColumn(

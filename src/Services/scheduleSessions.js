@@ -60,6 +60,17 @@ const MONTHS = {
 
 let clientRef = null;
 let interval = null;
+const sessionLocks = new Map();
+
+function withSessionLock(sessionId, task) {
+    const key = String(sessionId);
+    const previous = sessionLocks.get(key) || Promise.resolve();
+    const current = previous.catch(() => {}).then(task);
+    sessionLocks.set(key, current);
+    return current.finally(() => {
+        if (sessionLocks.get(key) === current) sessionLocks.delete(key);
+    });
+}
 
 function readList(value) {
     try {
@@ -987,6 +998,11 @@ async function updateSessionAdminStatus(client, session) {
 }
 
 async function handleSessionButton(interaction) {
+    const [, sessionId] = interaction.customId.split(":");
+    return withSessionLock(sessionId, () => saveSessionButton(interaction));
+}
+
+async function saveSessionButton(interaction) {
     const [, sessionId, choice] =
         interaction.customId.split(":");
 
@@ -1007,6 +1023,13 @@ async function handleSessionButton(interaction) {
         });
     }
 
+    if (Number(session.closing || 0)) {
+        return interaction.reply({
+            content: "This session is closing and can no longer accept availability responses.",
+            ephemeral: true
+        });
+    }
+
     const userId = interaction.user.id;
     const canPlay =
         readList(session.can_play).filter(id => id !== userId);
@@ -1022,14 +1045,6 @@ async function handleSessionButton(interaction) {
     const member =
         interaction.member;
 
-    if (member && session.role_id) {
-        if (choice === "can") {
-            await member.roles.add(session.role_id).catch(() => {});
-        } else {
-            await member.roles.remove(session.role_id).catch(() => {});
-        }
-    }
-
     const updated = {
         ...session,
         can_play: writeList(canPlay),
@@ -1037,13 +1052,13 @@ async function handleSessionButton(interaction) {
         maybe_play: writeList(maybePlay)
     };
 
-    await db.run(
+    const saved = await db.run(
         `
         UPDATE scheduled_sessions
         SET can_play = ?,
             cannot_play = ?,
             maybe_play = ?
-        WHERE session_id = ?
+        WHERE session_id = ? AND COALESCE(closing, 0) = 0
         `,
         [
             updated.can_play,
@@ -1052,6 +1067,21 @@ async function handleSessionButton(interaction) {
             sessionId
         ]
     );
+
+    if (!Number(saved?.changes || 0)) {
+        return interaction.reply({
+            content: "This session has ended; your availability response was not recorded.",
+            ephemeral: true
+        });
+    }
+
+    if (member && session.role_id) {
+        if (choice === "can") {
+            await member.roles.add(session.role_id).catch(() => {});
+        } else {
+            await member.roles.remove(session.role_id).catch(() => {});
+        }
+    }
 
     await interaction.update({
         embeds: [
@@ -1608,7 +1638,38 @@ async function cleanupSession(client, session) {
     // or Discord are temporarily preventing deletion.
     if (channel === undefined) return;
 
-    await recordAvailabilityMisses(client, guild, session);
+    // Serialize the final RSVP write against closure. This prevents concurrent
+    // button clicks from replacing each other's response arrays and prevents
+    // cleanup from evaluating an older copy of the RSVP list.
+    const closingSession = await withSessionLock(session.session_id, async () => {
+        const current = await db.get(
+            `SELECT * FROM scheduled_sessions WHERE session_id = ?`,
+            [session.session_id]
+        );
+        if (!current || Number(current.closing || 0)) return null;
+        const closeResult = await db.run(
+            `UPDATE scheduled_sessions SET closing = 1
+             WHERE session_id = ? AND COALESCE(closing, 0) = 0`,
+            [session.session_id]
+        );
+        if (!Number(closeResult?.changes || 0)) return null;
+        return db.get(
+            `SELECT * FROM scheduled_sessions WHERE session_id = ?`,
+            [session.session_id]
+        );
+    });
+    if (!closingSession) return;
+
+    try {
+        await recordAvailabilityMisses(client, guild, closingSession);
+    } catch (err) {
+        await db.run(
+            `UPDATE scheduled_sessions SET closing = 0 WHERE session_id = ?`,
+            [session.session_id]
+        ).catch(() => {});
+        throw err;
+    }
+    session = closingSession;
 
     if (channel && session.message_id) {
         try {
@@ -1619,6 +1680,10 @@ async function cleanupSession(client, session) {
             if (message) await message.delete();
         } catch (err) {
             console.error(`Could not delete scheduled-session message ${session.message_id}:`, err.message);
+            await db.run(
+                `UPDATE scheduled_sessions SET closing = 0 WHERE session_id = ?`,
+                [session.session_id]
+            ).catch(() => {});
             return;
         }
     }
@@ -1677,6 +1742,8 @@ async function recordAvailabilityMisses(client, guild, session) {
     );
     if (!invited.length) return;
 
+    // Any explicit selection is an answer; only invited users with no choice
+    // saved by session end receive a missed-availability mark.
     const responded = new Set([
         ...readList(session.can_play),
         ...readList(session.cannot_play),
@@ -2112,9 +2179,9 @@ function startScheduleSessionCleanup(client) {
 
     if (interval) clearInterval(interval);
 
-    cleanupExpiredSessions(client).catch(err => {
-        console.error("schedule cleanup error:", err);
-    });
+    db.run(`UPDATE scheduled_sessions SET closing = 0 WHERE closing = 1`)
+        .then(() => cleanupExpiredSessions(client))
+        .catch(err => console.error("schedule cleanup error:", err));
     refreshLiveSessionMessages(client).catch(err => {
         console.error("schedule live-message refresh error:", err);
     });
