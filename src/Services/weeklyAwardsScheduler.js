@@ -9,6 +9,7 @@ const TZ = "Europe/London";
 const LAST_POST_KEY = "weekly_awards_last_post_start";
 const ANNOUNCEMENTS_CHANNEL_ID = "1569421943281553478";
 const VIP_CHAT_CHANNEL_ID = "1571171842906005686";
+const AWARDS_LOCK_TTL_MS = 10 * 60 * 1000;
 
 function approvalComponents(guildId, start) {
     return [new ActionRowBuilder().addComponents(
@@ -71,21 +72,50 @@ async function postWeeklyAwards(client, guildId, expectedStart = previousWeekSta
     if (Number(alreadyPosted?.value) === expectedStart) return { status: "already_posted" };
     const pending = await db.get("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, `weekly_awards_pending_${expectedStart}`]);
     if (pending) return { status: "awaiting_approval" };
-    const guild = client.guilds.cache.get(String(guildId)) || await client.guilds.fetch(String(guildId)).catch(() => null);
-    const awards = await getWeeklyAwards(guildId, club.club_id, { start: expectedStart, end: nextWeekStart(expectedStart), guild });
-    if (!awards.totalMatches) return { status: "no_matches" };
-    const channel = await client.channels.fetch(VIP_CHAT_CHANNEL_ID).catch(() => null);
-    if (!channel?.isTextBased()) return { status: "channel_unavailable" };
-    await storeAwardHistory(awards, "pending");
-    await db.run("INSERT OR REPLACE INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)", [guildId, `weekly_awards_pending_${expectedStart}`, String(expectedStart)]);
-    const graphic = await buildWeeklyAwardsGraphic(awards, club.club_name || "Your Club");
-    try {
-        await channel.send({ embeds: [makeEmbed(awards, club.club_name || "Your Club", { pending: true })], files: [{ attachment: graphic, name: "weekly-awards.png" }], components: approvalComponents(guildId, expectedStart), allowedMentions: { parse: [] } });
-    } catch (error) {
-        await db.run("DELETE FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, `weekly_awards_pending_${expectedStart}`]);
-        throw error;
+
+    // Claim this weekly run atomically. The cron and startup catch-up can
+    // overlap during a Sunday restart; without a claim, both could send drafts.
+    const lockKey = `weekly_awards_building_${expectedStart}`;
+    const claimValue = String(Date.now());
+    let claim = await db.run(
+        "INSERT OR IGNORE INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)",
+        [guildId, lockKey, claimValue]
+    );
+    if (!claim.changes) {
+        const existing = await db.get("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, lockKey]);
+        if (existing && Date.now() - Number(existing.value || 0) < AWARDS_LOCK_TTL_MS) return { status: "already_running" };
+        if (existing) await db.run("DELETE FROM guild_settings WHERE guild_id = ? AND key = ? AND value = ?", [guildId, lockKey, existing.value]);
+        claim = await db.run(
+            "INSERT OR IGNORE INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)",
+            [guildId, lockKey, claimValue]
+        );
+        if (!claim.changes) return { status: "already_running" };
     }
-    return { status: "awaiting_approval" };
+
+    try {
+        const currentPending = await db.get("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, `weekly_awards_pending_${expectedStart}`]);
+        if (currentPending) return { status: "awaiting_approval" };
+        const currentPosted = await db.get("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, LAST_POST_KEY]);
+        if (Number(currentPosted?.value) === expectedStart) return { status: "already_posted" };
+
+        const guild = client.guilds.cache.get(String(guildId)) || await client.guilds.fetch(String(guildId)).catch(() => null);
+        const awards = await getWeeklyAwards(guildId, club.club_id, { start: expectedStart, end: nextWeekStart(expectedStart), guild });
+        if (!awards.totalMatches) return { status: "no_matches" };
+        const channel = await client.channels.fetch(VIP_CHAT_CHANNEL_ID).catch(() => null);
+        if (!channel?.isTextBased()) return { status: "channel_unavailable" };
+        const graphic = await buildWeeklyAwardsGraphic(awards, club.club_name || "Your Club");
+        await storeAwardHistory(awards, "pending");
+        await db.run("INSERT OR REPLACE INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)", [guildId, `weekly_awards_pending_${expectedStart}`, String(expectedStart)]);
+        try {
+            await channel.send({ embeds: [makeEmbed(awards, club.club_name || "Your Club", { pending: true })], files: [{ attachment: graphic, name: "weekly-awards.png" }], components: approvalComponents(guildId, expectedStart), allowedMentions: { parse: [] } });
+        } catch (error) {
+            await db.run("DELETE FROM guild_settings WHERE guild_id = ? AND key = ?", [guildId, `weekly_awards_pending_${expectedStart}`]);
+            throw error;
+        }
+        return { status: "awaiting_approval" };
+    } finally {
+        await db.run("DELETE FROM guild_settings WHERE guild_id = ? AND key = ? AND value = ?", [guildId, lockKey, claimValue]).catch(() => null);
+    }
 }
 
 async function runWeeklyAwards(client) {

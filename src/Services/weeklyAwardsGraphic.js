@@ -47,9 +47,8 @@ async function buildWeeklyAwardsGraphic(awards, clubName, options = {}) {
         `<rect x="88" y="424" width="500" height="265" rx="9" fill="rgba(255,207,82,.1)" stroke="#ffcf52" stroke-width="2"/>`,
         label({ x: 338, y: 512, text: score(awards.mvp), size: 82, fill: "#ffcf52", weight: 950, anchor: "middle" }),
         label({ x: 338, y: 560, text: compactName(awards.mvp?.name || "No eligible player", 28), size: 29, weight: 900, anchor: "middle" }),
-        label({ x: 338, y: 593, text: awards.mvp ? `${awards.mvp.position || awards.mvp.group}  ·  ${awards.mvp.apps} APPS` : "3 appearances required", size: 16, fill: "#d9e2ef", weight: 750, anchor: "middle" }),
+        label({ x: 338, y: 593, text: awards.mvp ? `${awards.mvp.position || awards.mvp.group}  ·  ${awards.mvp.apps} APPS` : "3 appearances required for award", size: 16, fill: "#d9e2ef", weight: 750, anchor: "middle" }),
         label({ x: 338, y: 625, text: awards.mvp ? `RTG ${Number(awards.mvp.avgRating || 0).toFixed(1)}  ·  ${awards.mvp.goals} G  ·  ${awards.mvp.assists} A` : "", size: 15, fill: "#d9e2ef", weight: 750, anchor: "middle" }),
-        label({ x: 338, y: 657, text: Number.isFinite(awards.mvp?.ratingStdDev) ? `RTG SPREAD ${Number(awards.mvp.ratingStdDev).toFixed(2)}` : "", size: 14, fill: "#ffcf52", weight: 800, anchor: "middle" }),
         label({ x: 90, y: 728, text: "POSITION AWARDS", size: 22, fill: "#c7d5e7", weight: 900 })
     ];
     const roleAwards = [["ATT", "ATTACKER OF THE WEEK"], ["MDF", "MIDFIELDER OF THE WEEK"], ["DEF", "DEFENDER OF THE WEEK"], ["GK", "GOALKEEPER OF THE WEEK"]];
@@ -64,6 +63,7 @@ async function buildWeeklyAwardsGraphic(awards, clubName, options = {}) {
     });
     lines.push(label({ x: 680, y: 400, text: "TEAM OF THE WEEK", size: 34, weight: 950 }));
     lines.push(label({ x: 1820, y: 400, text: awards.formation || "4–2–3–1", size: 22, anchor: "end", fill: "#21df9a", weight: 950 }));
+    lines.push(label({ x: 690, y: 427, text: "5 QUALIFYING MATCHES · 2+ SESSIONS", size: 14, fill: "#aebbd0", weight: 800 }));
     lines.push(label({ x: 690, y: 452, text: "POS", size: 16, fill: "#aebbd0", weight: 900 }));
     lines.push(label({ x: 770, y: 452, text: "PLAYER", size: 16, fill: "#aebbd0", weight: 900 }));
     lines.push(label({ x: 1375, y: 452, text: "APPS", size: 16, fill: "#aebbd0", weight: 900, anchor: "middle" }));

@@ -6,13 +6,16 @@ const { rolePositions } = require("./recommendedLineup");
 
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
-const MIN_APPS = 3;
+const MIN_AWARD_APPS = 3;
+const MIN_TEAM_APPS = 5;
+const MIN_TEAM_SESSIONS = 2;
 const STARTING_XI_CHANNEL_ID = "1569421943281553487";
 const POSITION_ALIASES = {
     GK: ["gk", "goalkeeper", "keeper"], LB: ["lb", "left back", "lwb", "left wing back"],
     CB: ["cb", "lcb", "rcb", "centre back", "center back"], RB: ["rb", "right back", "rwb", "right wing back"],
     CDM: ["cdm", "dm", "defensive midfielder", "holding midfielder"], CM: ["cm", "central midfielder", "centre mid", "center mid"],
-    CAM: ["cam", "attacking midfielder", "attacking mid"], LW: ["lw", "left wing", "left winger"],
+    CAM: ["cam", "attacking midfielder", "attacking mid"], LAM: ["lam", "left attacking midfielder"],
+    RAM: ["ram", "right attacking midfielder"], LW: ["lw", "left wing", "left winger"],
     RW: ["rw", "right wing", "right winger"], ST: ["st", "striker", "cf", "centre forward", "center forward"]
 };
 const FORMATION_4231 = ["GK", "LB", "CB", "CB", "RB", "CDM", "CDM", "LW", "CAM", "RW", "ST"];
@@ -62,7 +65,7 @@ function positionGroup(value) {
     if (/GK|KEEP/.test(pos)) return "GK";
     if (/CB|LB|RB|LWB|RWB|DEF/.test(pos)) return "DEF";
     if (/CDM|CM|CAM|LM|RM|MID|MDF/.test(pos)) return "MDF";
-    if (/ST|CF|LW|RW|ATT|FOR/.test(pos)) return "ATT";
+    if (/ST|CF|LW|RW|LAM|RAM|ATT|FOR/.test(pos)) return "ATT";
     return "MDF";
 }
 function scoreRow(row) {
@@ -87,7 +90,7 @@ function scoreRow(row) {
     const isHoldingMid = /CDM|DEFENSIVE.?MID/.test(position);
     const isCentralMid = /(^|\b)CM(\b|$)|CENTRAL.?MID/.test(position);
     const isAttackingMid = /CAM|ATTACKING.?MID/.test(position);
-    const isWide = /LM|RM|LW|RW|WINGER|WIDE/.test(position);
+    const isWide = /LM|RM|LW|RW|LAM|RAM|WINGER|WIDE/.test(position);
     const isForward = /ST|CF|STRIKER|FORWARD/.test(position);
     const ratingStdDev = ratingApps > 1
         ? Math.sqrt(Math.max(0, n(row.ratingSquares) / ratingApps - avg * avg))
@@ -125,7 +128,8 @@ function awardRecord(guildId, clubId, awards, type, player, slot = "") {
         discordId: player.discordId || null, value: Number(valueKey ? player[valueKey] : player.score || 0),
         stats: {
             performanceIndex: player.score,
-            apps: player.apps, rating: player.avgRating, ratingStdDev: player.ratingStdDev,
+            apps: player.apps, sessionApps: player.sessionApps || 0, sessions: player.sessions?.size || 0,
+            rating: player.avgRating, ratingStdDev: player.ratingStdDev,
             goals: player.goals, assists: player.assists, passes: player.passes, tackles: player.tackles,
             interceptions: player.interceptions, saves: player.saves, cleanSheets: player.cleanSheets,
             position: player.position, slot: player.slot
@@ -143,6 +147,8 @@ function exactPosition(value) {
     if (/^(CDM|DM)$/.test(text)) return "CDM";
     if (/^(CM|LCM|RCM)$/.test(text)) return "CM";
     if (/^(CAM|AM)$/.test(text)) return "CAM";
+    if (text === "LAM") return "LAM";
+    if (text === "RAM") return "RAM";
     if (text === "LW") return "LW";
     if (text === "RW") return "RW";
     if (/^(ST|CF|LS|RS)$/.test(text)) return "ST";
@@ -201,7 +207,7 @@ function parseLineupPositions(text, players, linkedByDiscord) {
     }
     return found;
 }
-async function enrichPositions(guild, guildId, players, start) {
+async function enrichPositions(guild, guildId, players, start, end) {
     if (!guild) return;
     const linked = await db.all("SELECT discord_id, player_id, player_name FROM linked_players WHERE guild_id = ?", [guildId]).catch(() => []);
     const byId = new Map(players.map(player => [String(player.id), player]));
@@ -232,17 +238,26 @@ async function enrichPositions(guild, guildId, players, start) {
             }
             messages.sort((a, b) => b.createdTimestamp - a.createdTimestamp);
             for (const message of messages) {
+                if (message.createdTimestamp < start || message.createdTimestamp >= end) continue;
                 const parsed = parseLineupPositions(messageText(message), players, linkedByDiscord);
                 for (const [id, positions] of parsed) {
                     const player = byId.get(String(id));
-                    if (!player || player.lineupPosition) continue;
-                    player.lineupPosition = [...positions.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+                    if (!player) continue;
+                    player.lineupPositions ||= new Map();
+                    for (const [position, count] of positions) {
+                        const vote = player.lineupPositions.get(position) || { count: 0, latest: 0 };
+                        vote.count += count;
+                        vote.latest = Math.max(vote.latest, message.createdTimestamp);
+                        player.lineupPositions.set(position, vote);
+                    }
                 }
             }
         }
     }
     const memberCache = guild.members?.cache;
     for (const player of players) {
+        player.lineupPosition = [...(player.lineupPositions || new Map()).entries()]
+            .sort((a, b) => b[1].count - a[1].count || b[1].latest - a[1].latest)[0]?.[0] || "";
         player.rolePosition = "";
         const discordId = discordByPlayer.get(String(player.id));
         if (!discordId || !memberCache) continue;
@@ -265,14 +280,52 @@ function positionFit(player, slot) {
     if (slot === "CB") return group === "DEF" ? (pos === "CB" ? 8 : ["LB", "RB", "LWB", "RWB"].includes(pos) ? 1 : 5) : -1;
     if (slot === "CDM") return group === "MDF" ? (pos === "CDM" ? 8 : pos === "CM" ? 5 : 2) : -1;
     if (slot === "CAM") return group === "MDF" || group === "ATT" ? (pos === "CAM" ? 8 : pos === "CM" ? 5 : 2) : -1;
-    if (slot === "LW" || slot === "RW") return group === "ATT" || group === "MDF" ? (pos === slot ? 8 : (["LW", "RW", "LM", "RM"].includes(pos) ? 4 : 1)) : -1;
+    if (slot === "LW" || slot === "RW") {
+        if (group !== "ATT" && group !== "MDF") return -1;
+        if (pos === slot || (slot === "LW" && pos === "LAM") || (slot === "RW" && pos === "RAM")) return 8;
+        return ["LW", "RW", "LM", "RM", "LAM", "RAM"].includes(pos) ? 5 : 1;
+    }
     if (slot === "ST") return group === "ATT" ? (["ST", "CF"].includes(pos) ? 8 : 3) : -1;
     return -1;
 }
 function selectFormation(qualified) {
     const available = [...qualified];
+    const openSlots = FORMATION_4231.map((slot, index) => ({ slot, index }));
     const team = [];
-    for (const slot of FORMATION_4231) {
+
+    // Secure the three highest-PI eligible players first, then fit them into
+    // their best compatible slots as a group. This avoids a greedy early slot
+    // choice pushing a top performer onto the bench later in the formation.
+    const anchors = available.slice(0, 3);
+    const findAnchorSlots = (anchorIndex, slots, assignments) => {
+        if (anchorIndex >= anchors.length) return { assignments, fit: 0, count: 0, priority: 0 };
+        const skipped = findAnchorSlots(anchorIndex + 1, slots, assignments);
+        let best = skipped;
+        for (let index = 0; index < slots.length; index++) {
+            const fit = positionFit(anchors[anchorIndex], slots[index].slot);
+            if (fit < 0) continue;
+            const nextSlots = slots.filter((_, slotIndex) => slotIndex !== index);
+            const candidate = findAnchorSlots(anchorIndex + 1, nextSlots, [...assignments, { player: anchors[anchorIndex], slot: slots[index], fit }]);
+            const priority = candidate?.priority + anchors.length - anchorIndex;
+            const fitTotal = candidate?.fit + fit;
+            if (candidate && (candidate.count + 1 > best.count ||
+                (candidate.count + 1 === best.count && priority > best.priority) ||
+                (candidate.count + 1 === best.count && priority === best.priority && fitTotal > best.fit))) {
+                best = { assignments: candidate.assignments, fit: fitTotal, count: candidate.count + 1, priority };
+            }
+        }
+        return best;
+    };
+    const anchored = findAnchorSlots(0, openSlots, []);
+    for (const assignment of anchored?.assignments || []) {
+        const availableIndex = available.findIndex(player => player.id === assignment.player.id);
+        if (availableIndex >= 0) available.splice(availableIndex, 1);
+        const slotIndex = openSlots.findIndex(slot => slot.index === assignment.slot.index);
+        if (slotIndex >= 0) openSlots.splice(slotIndex, 1);
+        team.push({ ...assignment.player, slot: assignment.slot.slot, positionSource: assignment.player.lineupPosition ? "Starting XI" : assignment.player.positionSource || "EA match data" });
+    }
+
+    for (const { slot } of openSlots) {
         const bestIndex = available.reduce((best, player, index) => {
             const fit = positionFit(player, slot);
             if (fit < 0) return best;
@@ -293,6 +346,27 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
         `SELECT match_json FROM match_archive WHERE guild_id = ? AND club_id = ? AND timestamp >= ? AND timestamp < ? ORDER BY timestamp DESC`,
         [guildId, String(clubId), Math.floor(start / 1000), Math.floor(end / 1000)]
     );
+    const archivedSessions = await db.all(
+        `SELECT session_id, match_ids_json FROM automode_sessions
+         WHERE guild_id = ? AND club_id = ? AND started_at < ? AND ended_at >= ?`,
+        [guildId, String(clubId), Math.floor(end / 1000), Math.floor(start / 1000)]
+    ).catch(() => []);
+    const activeSessions = await db.all(
+        `SELECT guild_id, session_started_at FROM automode
+         WHERE guild_id = ? AND session_started_at > 0`,
+        [guildId]
+    ).catch(() => []);
+    const sessionsByMatch = new Map();
+    for (const session of archivedSessions) {
+        let matchIds = [];
+        try { matchIds = JSON.parse(session.match_ids_json || "[]"); } catch { continue; }
+        for (const matchId of matchIds) {
+            const key = String(matchId);
+            const ids = sessionsByMatch.get(key) || new Set();
+            ids.add(String(session.session_id));
+            sessionsByMatch.set(key, ids);
+        }
+    }
     const players = new Map();
     let friendlyMatchCount = 0;
     for (const stored of archived) {
@@ -305,6 +379,14 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
         const opponent = Object.entries(match.clubs || {}).find(([id]) => id !== String(clubId))?.[1];
         const goalsFor = n(our.goals), goalsAgainst = n(opponent?.goals);
         const won = goalsFor > goalsAgainst;
+        const matchSessions = new Set(sessionsByMatch.get(String(match.matchId)) || []);
+        const matchTimestamp = n(match.timestamp);
+        for (const session of activeSessions) {
+            const activeStart = Math.floor(n(session.session_started_at));
+            if (matchTimestamp >= activeStart && matchTimestamp < Math.floor(end / 1000)) {
+                matchSessions.add(`active:${session.guild_id}:${activeStart}`);
+            }
+        }
         for (const [id, raw] of Object.entries(match.players?.[String(clubId)] || {})) {
             const p = enrichPlayerStats(raw);
             const key = String(id);
@@ -312,9 +394,14 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
                 id: key, name: p.playername || key, apps: 0, rating: 0, ratingSquares: 0, ratingApps: 0,
                 goals: 0, assists: 0, shots: 0, saves: 0, passes: 0,
                 passAttempts: 0, tackles: 0, tackleAttempts: 0, interceptions: 0, dribbles: 0,
-                cleanSheets: 0, wins: 0, motm: 0, groups: new Map(), positions: new Map(), positionVotes: new Map()
+                cleanSheets: 0, wins: 0, motm: 0, groups: new Map(), positions: new Map(),
+                sessions: new Set(), sessionApps: 0
             };
             row.apps++;
+            if (matchSessions.size) {
+                row.sessionApps++;
+                for (const sessionId of matchSessions) row.sessions.add(sessionId);
+            }
             const gameRating = Number(p.rating);
             if (p.rating !== null && p.rating !== undefined && p.rating !== "" && Number.isFinite(gameRating) && gameRating > 0) {
                 row.rating += gameRating;
@@ -342,9 +429,9 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
         }
     }
     const playerRows = [...players.values()];
-    await enrichPositions(options.guild, guildId, playerRows, start);
+    await enrichPositions(options.guild, guildId, playerRows, start, end);
     const qualified = playerRows
-        .filter(row => row.apps >= MIN_APPS)
+        .filter(row => row.apps >= MIN_AWARD_APPS)
         .map(row => {
             const group = [...row.groups.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "MDF";
             const eaPosition = [...row.positions.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
@@ -374,11 +461,12 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
     const leaders = {
         goalscorer: leader("goals"), assister: leader("assists"), passer: leader("passes"), tackler: leader("tackles")
     };
-    const formation = selectFormation(qualified);
+    const teamEligible = qualified.filter(row => row.apps >= MIN_TEAM_APPS && row.sessionApps >= MIN_TEAM_APPS && row.sessions.size >= MIN_TEAM_SESSIONS);
+    const formation = selectFormation(teamEligible);
     const team = formation.team;
     const selectedForTeam = new Set(team.map(row => row.id));
-    const substitutes = qualified.filter(row => !selectedForTeam.has(row.id)).slice(0, 7);
-    const awards = { start, end, totalMatches: friendlyMatchCount, eligibleCount: qualified.length, formation: "4-2-3-1", leaders, team, substitutes, mvp, categories, qualified };
+    const substitutes = teamEligible.filter(row => !selectedForTeam.has(row.id)).slice(0, 7);
+    const awards = { start, end, totalMatches: friendlyMatchCount, eligibleCount: teamEligible.length, awardEligibleCount: qualified.length, formation: "4-2-3-1", leaders, team, substitutes, mvp, categories, qualified };
     const records = [];
     records.push(awardRecord(guildId, clubId, awards, "player_of_week", mvp));
     for (const [group, awardType] of [["ATT", "attacker_of_week"], ["MDF", "midfielder_of_week"], ["DEF", "defender_of_week"], ["GK", "goalkeeper_of_week"]]) {
@@ -392,4 +480,4 @@ async function getWeeklyAwards(guildId, clubId, options = {}) {
     return awards;
 }
 
-module.exports = { getWeeklyAwards, mondayStart, previousWeekStart, nextWeekStart, positionGroup, scoreRow, selectFormation, parseLineupPositions };
+module.exports = { getWeeklyAwards, mondayStart, previousWeekStart, nextWeekStart, positionGroup, scoreRow, selectFormation, parseLineupPositions, MIN_AWARD_APPS, MIN_TEAM_APPS, MIN_TEAM_SESSIONS };

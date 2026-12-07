@@ -86,6 +86,8 @@ const POSITION_ALIASES = {
     CDM: ["cdm", "dm", "defensive midfielder"],
     CM: ["cm", "centre mid", "center mid", "central midfielder"],
     CAM: ["cam", "am", "attacking midfielder"],
+    LAM: ["lam", "left attacking mid", "left attacking midfielder"],
+    RAM: ["ram", "right attacking mid", "right attacking midfielder"],
     LM: ["lm", "left mid", "left midfielder", "winger"],
     RM: ["rm", "right mid", "right midfielder", "winger"],
     LW: ["lw", "left wing", "winger"],
