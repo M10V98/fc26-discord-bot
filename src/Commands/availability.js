@@ -52,10 +52,10 @@ async function showMissed(interaction, selectedUser) {
             .setColor("#ffb74d")
             .setTitle("Player availability record")
             .setDescription(
-                `**Player:** ${name}\n**${rows.length}** missed session${rows.length === 1 ? "" : "s"} · **${warnings}** automatic warning${warnings === 1 ? "" : "s"}\n\n` +
+                `**Player:** ${name}\n**${rows.length}** unanswered RSVP${rows.length === 1 ? "" : "s"} · **${warnings}** automatic warning${warnings === 1 ? "" : "s"}\n\n` +
                 history.join("\n") + more
             )
-            .setFooter(FOOTER);
+            .setFooter({ ...FOOTER, text: "A miss means no Can Play, Cannot Play, or Maybe response was saved by session end." });
         return interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
     }
 
@@ -80,9 +80,9 @@ async function showMissed(interaction, selectedUser) {
     });
     const embed = new EmbedBuilder()
         .setColor("#ffb74d")
-        .setTitle("Missed availability · Club summary")
+        .setTitle("Unanswered availability · Club summary")
         .setDescription(lines.join("\n").slice(0, 4096))
-        .setFooter({ ...FOOTER, text: "Use /availability missed user to view a player's session history." });
+        .setFooter({ ...FOOTER, text: "Use /availability action:Review missed availability user:@player to view session history." });
     return interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
 }
 
@@ -157,7 +157,6 @@ async function clearMisses(interaction, user, sessionId) {
 }
 
 module.exports = {
-    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("availability")
         .setDescription("Review or clear missed session availability")

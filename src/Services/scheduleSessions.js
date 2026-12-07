@@ -1779,7 +1779,7 @@ async function recordAvailabilityMisses(client, guild, session) {
         const batch = followUps.slice(index, index + 8);
         const lines = await Promise.all(batch.map(async miss => {
             const playerName = await availabilityPlayerName(client, guild, miss.user_id);
-            return `• **${playerName}** · missed **${miss.missCount}** session${miss.missCount === 1 ? "" : "s"}` +
+            return `• **${playerName}** · **${miss.missCount}** unanswered RSVP${miss.missCount === 1 ? "" : "s"}` +
                 (miss.isWarningPoint
                     ? miss.dmSent
                         ? " · ⚠️ automatic warning sent"
