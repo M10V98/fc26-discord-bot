@@ -7,6 +7,15 @@ function safeName(value) {
     return escapeMarkdown(String(value || "Club player")).replaceAll("@", "@\u200b");
 }
 
+function savedResponse(json, userId) {
+    try {
+        const ids = JSON.parse(json || "[]");
+        return Array.isArray(ids) && ids.map(String).includes(String(userId));
+    } catch {
+        return false;
+    }
+}
+
 async function playerNames(interaction, userIds) {
     const uniqueIds = [...new Set(userIds.map(String))];
     const resolved = await Promise.all(uniqueIds.map(async userId => {
@@ -43,10 +52,26 @@ async function showMissed(interaction, selectedUser) {
         const { total: warnings = 0 } = await db.get(
             warningCountQuery(), [interaction.guildId, selectedUser.id]
         ) || {};
-        const history = rows.slice(0, 15).map(row => {
+        const history = await Promise.all(rows.slice(0, 15).map(async row => {
             const unix = Math.floor(Number(row.missed_at || 0) / 1000);
-            return `• **${safeName(row.session_title || "Scheduled session")}** · <t:${unix}:d>`;
-        });
+            const audit = await db.get(
+                `SELECT can_play_json, cannot_play_json, maybe_play_json
+                 FROM availability_session_audits
+                 WHERE guild_id = ? AND session_id = ?`,
+                [interaction.guildId, row.session_id]
+            );
+            const answered = audit && (
+                savedResponse(audit.can_play_json, selectedUser.id) ||
+                savedResponse(audit.cannot_play_json, selectedUser.id) ||
+                savedResponse(audit.maybe_play_json, selectedUser.id)
+            );
+            const auditText = !audit
+                ? " · legacy mark (no RSVP snapshot)"
+                : answered
+                    ? " · ⚠️ RSVP was saved at close; this mark should be cleared"
+                    : " · no response saved at close";
+            return `• **${safeName(row.session_title || "Scheduled session")}** · <t:${unix}:d>${auditText}`;
+        }));
         const more = rows.length > history.length ? `\n…and ${rows.length - history.length} older mark(s).` : "";
         const embed = new EmbedBuilder()
             .setColor("#ffb74d")
@@ -55,7 +80,7 @@ async function showMissed(interaction, selectedUser) {
                 `**Player:** ${name}\n**${rows.length}** unanswered RSVP${rows.length === 1 ? "" : "s"} · **${warnings}** automatic warning${warnings === 1 ? "" : "s"}\n\n` +
                 history.join("\n") + more
             )
-            .setFooter({ ...FOOTER, text: "A miss means no Can Play, Cannot Play, or Maybe response was saved by session end." });
+            .setFooter({ ...FOOTER, text: "Misses count only when no Can Play, Cannot Play, or Maybe response was saved. Legacy marks have no response snapshot." });
         return interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
     }
 

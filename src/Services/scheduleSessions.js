@@ -1750,7 +1750,26 @@ async function recordAvailabilityMisses(client, guild, session) {
         ...readList(session.maybe_play)
     ]);
     const userIds = [...new Set(invited.map(row => String(row.user_id)))];
+    const missedIds = userIds.filter(userId => !responded.has(userId));
     const now = Date.now();
+
+    await db.run(
+        `INSERT OR REPLACE INTO availability_session_audits
+         (guild_id, session_id, session_title, closed_at, invited_json,
+          can_play_json, cannot_play_json, maybe_play_json, missed_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+            guild.id,
+            session.session_id,
+            session.title || session.league || "Scheduled club session",
+            now,
+            JSON.stringify(userIds),
+            JSON.stringify(readList(session.can_play)),
+            JSON.stringify(readList(session.cannot_play)),
+            JSON.stringify(readList(session.maybe_play)),
+            JSON.stringify(missedIds)
+        ]
+    );
 
     for (const userId of userIds) {
         if (responded.has(userId)) continue;

@@ -464,6 +464,20 @@ CREATE TABLE IF NOT EXISTS active_check_states (
     )
     `,
     `
+    CREATE TABLE IF NOT EXISTS availability_session_audits (
+        guild_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        session_title TEXT,
+        closed_at INTEGER NOT NULL,
+        invited_json TEXT DEFAULT '[]',
+        can_play_json TEXT DEFAULT '[]',
+        cannot_play_json TEXT DEFAULT '[]',
+        maybe_play_json TEXT DEFAULT '[]',
+        missed_json TEXT DEFAULT '[]',
+        PRIMARY KEY (guild_id, session_id)
+    )
+    `,
+    `
     CREATE INDEX IF NOT EXISTS idx_availability_misses_member
     ON availability_misses (guild_id, user_id)
     `,
