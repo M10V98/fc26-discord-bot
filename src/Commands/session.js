@@ -23,6 +23,7 @@ function proxyFor(interaction, action) {
                 return (name, required) => {
                     if (action === "availability" && name === "action") name = "availability_action";
                     if (action === "availability" && name === "session") name = "availability_session";
+                    if (action === "availability" && name === "reason") name = "availability_reason";
                     if (action === "potn" && name === "session") name = "potn_session";
                     return target.getString(name, required);
                 };
@@ -58,9 +59,10 @@ module.exports = {
         .addStringOption(option => option.setName("duration").setDescription("Session length, for example 3 hours"))
         .addStringOption(option => option.setName("league").setDescription("League or competition name"))
         .addStringOption(option => option.setName("title").setDescription("Session title"))
-        .addStringOption(option => option.setName("availability_action").setDescription("Availability action").addChoices({ name: "Review missed availability", value: "missed" }, { name: "Clear missed marks", value: "clear" }))
+        .addStringOption(option => option.setName("availability_action").setDescription("Availability action").addChoices({ name: "Review missed availability", value: "missed" }, { name: "Clear missed marks", value: "clear" }, { name: "Exempt from automatic kick", value: "exempt" }, { name: "Remove kick exemption", value: "restore" }, { name: "List kick exemptions", value: "exemptions" }))
         .addUserOption(option => option.setName("user").setDescription("Optional player to inspect or clear"))
         .addStringOption(option => option.setName("availability_session").setDescription("Session whose missed marks to inspect or clear").setAutocomplete(true))
+        .addStringOption(option => option.setName("availability_reason").setDescription("Optional note for an automatic-kick exemption").setMaxLength(200))
         .addStringOption(option => option.setName("potn_session").setDescription("Saved AutoMode session").addChoices({ name: "Latest AutoMode session", value: "latest" }, { name: "Previous session", value: "previous" }, { name: "3 sessions ago", value: "third" }, { name: "4 sessions ago", value: "fourth" }, { name: "5 sessions ago", value: "fifth" }))
         .addIntegerOption(option => option.setName("hours").setDescription("Time window for recap or POTN").addChoices({ name: "Last 2 hours", value: 2 }, { name: "Last 4 hours", value: 4 }, { name: "Last 8 hours", value: 8 }, { name: "Last 12 hours", value: 12 }, { name: "Last 24 hours", value: 24 }))
         .addAttachmentOption(option => option.setName("image").setDescription("Optional photo for the POTN card")),

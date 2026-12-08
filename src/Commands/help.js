@@ -34,6 +34,7 @@ module.exports = {
             "",
             "**🗓️ Sessions · `/session`**",
             "Schedule a Session · Availability and Missed Marks · Session Recap · Player of the Night (including manual selection and public vote options).",
+            manager ? "Managers: `/availability action:Clear missed marks` removes false records for a player or selected session. `Exempt from automatic kick`, `Remove kick exemption`, and `List kick exemptions` manage the four unanswered-check kick rule. Only unanswered RSVPs count; missed records from before the rule went live are excluded." : null,
             "",
             "**💬 Club assistant**",
             "`/ask` → ask about FC Valenza players, matches, stats, fixtures, awards, staff and history. Follow-up questions work within the same hour.",

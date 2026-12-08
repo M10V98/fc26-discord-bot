@@ -460,7 +460,25 @@ CREATE TABLE IF NOT EXISTS active_check_states (
         miss_count INTEGER,
         warning_dm_sent_at INTEGER,
         vip_notified_at INTEGER,
+        auto_kick_attempted_at INTEGER,
+        auto_kick_result TEXT,
         PRIMARY KEY (guild_id, user_id, session_id)
+    )
+    `,
+    `
+    CREATE TABLE IF NOT EXISTS availability_kick_settings (
+        guild_id TEXT PRIMARY KEY,
+        enabled_from INTEGER NOT NULL
+    )
+    `,
+    `
+    CREATE TABLE IF NOT EXISTS availability_kick_exemptions (
+        guild_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        exempted_by TEXT,
+        reason TEXT,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, user_id)
     )
     `,
     `
@@ -741,6 +759,8 @@ async function init() {
     await ensureColumn("scheduled_sessions", "response_reminder_sent_at", "INTEGER");
     await ensureColumn("scheduled_sessions", "maybe_reminder_sent_at", "INTEGER");
     await ensureColumn("scheduled_sessions", "closing", "INTEGER NOT NULL DEFAULT 0");
+    await ensureColumn("availability_misses", "auto_kick_attempted_at", "INTEGER");
+    await ensureColumn("availability_misses", "auto_kick_result", "TEXT");
     await ensureColumn("active_check_states", "admin_message_id", "TEXT");
 
     await ensureColumn(

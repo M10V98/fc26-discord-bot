@@ -28,6 +28,7 @@ const {
 
 const CLEANUP_CHECK_MS = 60 * 1000;
 const CLEANUP_GRACE_MS = 0;
+const AVAILABILITY_AUTO_KICK_THRESHOLD = 4;
 const SESSION_TIME_ZONE = "Europe/London";
 const BOT_ADMIN_CHANNEL_ID = "1554100339634872400";
 const AVAILABILITY_VIP_CHANNEL_ID = "1571171842906005686";
@@ -1752,6 +1753,16 @@ async function recordAvailabilityMisses(client, guild, session) {
     const userIds = [...new Set(invited.map(row => String(row.user_id)))];
     const missedIds = userIds.filter(userId => !responded.has(userId));
     const now = Date.now();
+    await db.run(
+        `INSERT OR IGNORE INTO availability_kick_settings (guild_id, enabled_from)
+         VALUES (?, ?)`,
+        [guild.id, now]
+    );
+    const kickSettings = await db.get(
+        `SELECT enabled_from FROM availability_kick_settings WHERE guild_id = ?`,
+        [guild.id]
+    );
+    const kickEnabledFrom = Number(kickSettings?.enabled_from || now);
 
     await db.run(
         `INSERT OR REPLACE INTO availability_session_audits
@@ -1845,7 +1856,68 @@ async function recordAvailabilityMisses(client, guild, session) {
             }
         }
 
-        followUps.push({ ...miss, missCount, isWarningPoint, dmSent });
+        const kickCountRow = await db.get(
+            `SELECT COUNT(*) AS total FROM availability_misses
+             WHERE guild_id = ? AND user_id = ? AND missed_at >= ?`,
+            [guild.id, miss.user_id, kickEnabledFrom]
+        );
+        const kickCount = Number(kickCountRow?.total || 0);
+        const exemption = await db.get(
+            `SELECT user_id FROM availability_kick_exemptions
+             WHERE guild_id = ? AND user_id = ?`,
+            [guild.id, miss.user_id]
+        );
+        let autoKickResult = miss.auto_kick_result || null;
+        if (
+            kickCount >= AVAILABILITY_AUTO_KICK_THRESHOLD &&
+            !exemption &&
+            !miss.auto_kick_attempted_at
+        ) {
+            const claimed = await db.run(
+                `UPDATE availability_misses SET auto_kick_attempted_at = ?
+                 WHERE guild_id = ? AND user_id = ? AND session_id = ?
+                 AND auto_kick_attempted_at IS NULL`,
+                [now, guild.id, miss.user_id, miss.session_id]
+            );
+            if (Number(claimed?.changes || 0)) {
+                const member = await guild.members.fetch(miss.user_id).catch(() => null);
+                const reason = "Automatic kick after four unanswered availability checks.";
+                if (!member) {
+                    autoKickResult = "not_in_server";
+                } else if (!member.kickable) {
+                    autoKickResult = "permission_or_role_hierarchy";
+                } else {
+                    try {
+                        await member.kick(reason);
+                        autoKickResult = "kicked";
+                        await db.run(
+                            `INSERT INTO mod_infractions
+                             (guild_id, user_id, moderator_id, type, reason, created_at)
+                             VALUES (?, ?, ?, 'kick', ?, ?)`,
+                            [guild.id, miss.user_id, client.user.id, reason, now]
+                        );
+                    } catch (err) {
+                        autoKickResult = "failed";
+                        console.error(`Automatic availability kick failed for ${miss.user_id}:`, err.message);
+                    }
+                }
+                await db.run(
+                    `UPDATE availability_misses SET auto_kick_result = ?
+                     WHERE guild_id = ? AND user_id = ? AND session_id = ?`,
+                    [autoKickResult, guild.id, miss.user_id, miss.session_id]
+                );
+            }
+        }
+
+        followUps.push({
+            ...miss,
+            missCount,
+            kickCount,
+            isKickExempt: Boolean(exemption),
+            autoKickResult,
+            isWarningPoint,
+            dmSent
+        });
     }
 
     const vipChannel = await client.channels
@@ -1870,7 +1942,15 @@ async function recordAvailabilityMisses(client, guild, session) {
                     ? miss.dmSent
                         ? " · ⚠️ automatic warning sent"
                         : " · ⚠️ automatic warning recorded; DM could not be delivered"
-                    : "");
+                    : "") +
+                ` · kick counter **${miss.kickCount}/${AVAILABILITY_AUTO_KICK_THRESHOLD}**` +
+                (miss.isKickExempt
+                    ? " · exempt from automatic kick"
+                    : miss.autoKickResult === "kicked"
+                        ? " · 🛑 automatically kicked"
+                        : ["permission_or_role_hierarchy", "failed"].includes(miss.autoKickResult)
+                            ? " · ⚠️ reached 4; automatic kick failed (check bot permissions/role order)"
+                            : "");
         }));
         const content = [
             `📋 **Availability follow-up · ${sessionTitle}**${sessionTime}`,
@@ -2198,7 +2278,12 @@ function startScheduleSessionCleanup(client) {
 
     if (interval) clearInterval(interval);
 
-    db.run(`UPDATE scheduled_sessions SET closing = 0 WHERE closing = 1`)
+    Promise.all([...client.guilds.cache.values()].map(guild => db.run(
+        `INSERT OR IGNORE INTO availability_kick_settings (guild_id, enabled_from)
+         VALUES (?, ?)`,
+        [guild.id, Date.now()]
+    )))
+        .then(() => db.run(`UPDATE scheduled_sessions SET closing = 0 WHERE closing = 1`))
         .then(() => cleanupExpiredSessions(client))
         .catch(err => console.error("schedule cleanup error:", err));
     refreshLiveSessionMessages(client).catch(err => {

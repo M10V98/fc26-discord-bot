@@ -37,7 +37,7 @@ function warningCountQuery() {
 async function showMissed(interaction, selectedUser) {
     if (selectedUser) {
         const rows = await db.all(
-            `SELECT session_title, missed_at FROM availability_misses
+            `SELECT session_id, session_title, missed_at FROM availability_misses
              WHERE guild_id = ? AND user_id = ? ORDER BY missed_at DESC`,
             [interaction.guildId, selectedUser.id]
         );
@@ -52,6 +52,19 @@ async function showMissed(interaction, selectedUser) {
         const { total: warnings = 0 } = await db.get(
             warningCountQuery(), [interaction.guildId, selectedUser.id]
         ) || {};
+        const kickSettings = await db.get(
+            `SELECT enabled_from FROM availability_kick_settings WHERE guild_id = ?`,
+            [interaction.guildId]
+        );
+        const kickCount = await db.get(
+            `SELECT COUNT(*) AS total FROM availability_misses
+             WHERE guild_id = ? AND user_id = ? AND missed_at >= ?`,
+            [interaction.guildId, selectedUser.id, Number(kickSettings?.enabled_from || 0)]
+        );
+        const exemption = await db.get(
+            `SELECT reason FROM availability_kick_exemptions WHERE guild_id = ? AND user_id = ?`,
+            [interaction.guildId, selectedUser.id]
+        );
         const history = await Promise.all(rows.slice(0, 15).map(async row => {
             const unix = Math.floor(Number(row.missed_at || 0) / 1000);
             const audit = await db.get(
@@ -77,7 +90,8 @@ async function showMissed(interaction, selectedUser) {
             .setColor("#ffb74d")
             .setTitle("Player availability record")
             .setDescription(
-                `**Player:** ${name}\n**${rows.length}** unanswered RSVP${rows.length === 1 ? "" : "s"} · **${warnings}** automatic warning${warnings === 1 ? "" : "s"}\n\n` +
+                `**Player:** ${name}\n**${rows.length}** unanswered RSVP${rows.length === 1 ? "" : "s"} · **${warnings}** automatic warning${warnings === 1 ? "" : "s"}\n` +
+                `**Auto-kick counter:** ${Number(kickCount?.total || 0)}/4${exemption ? " · exempt" : ""}\n\n` +
                 history.join("\n") + more
             )
             .setFooter({ ...FOOTER, text: "Misses count only when no Can Play, Cannot Play, or Maybe response was saved. Legacy marks have no response snapshot." });
@@ -86,6 +100,11 @@ async function showMissed(interaction, selectedUser) {
 
     const rows = await db.all(
         `SELECT user_id, COUNT(*) AS misses, MAX(missed_at) AS latest,
+                (SELECT COUNT(*) FROM availability_misses k
+                 WHERE k.guild_id = m.guild_id AND k.user_id = m.user_id
+                 AND k.missed_at >= COALESCE((SELECT enabled_from FROM availability_kick_settings s WHERE s.guild_id = m.guild_id), 0)) AS kick_misses,
+                EXISTS (SELECT 1 FROM availability_kick_exemptions e
+                        WHERE e.guild_id = m.guild_id AND e.user_id = m.user_id) AS kick_exempt,
                 (SELECT COUNT(*) FROM mod_infractions i
                  WHERE i.guild_id = m.guild_id AND i.user_id = m.user_id
                  AND i.type = 'warn'
@@ -101,7 +120,7 @@ async function showMissed(interaction, selectedUser) {
     const names = await playerNames(interaction, rows.map(row => row.user_id));
     const lines = rows.map(row => {
         const unix = Math.floor(Number(row.latest || 0) / 1000);
-        return `• **${names.get(String(row.user_id)) || "Former club player"}** · ${row.misses} missed · ${row.warnings} warning${Number(row.warnings) === 1 ? "" : "s"} · last <t:${unix}:R>`;
+        return `• **${names.get(String(row.user_id)) || "Former club player"}** · ${row.misses} missed · kick counter ${row.kick_misses}/4${row.kick_exempt ? " · exempt" : ""} · ${row.warnings} warning${Number(row.warnings) === 1 ? "" : "s"} · last <t:${unix}:R>`;
     });
     const embed = new EmbedBuilder()
         .setColor("#ffb74d")
@@ -181,6 +200,53 @@ async function clearMisses(interaction, user, sessionId) {
     });
 }
 
+async function setKickExemption(interaction, user, reason, exempt) {
+    if (!user) return interaction.editReply("Choose a Discord user for this auto-kick setting.");
+    if (exempt) {
+        await db.run(
+            `INSERT OR REPLACE INTO availability_kick_exemptions
+             (guild_id, user_id, exempted_by, reason, created_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            [interaction.guildId, user.id, interaction.user.id, reason || null, Date.now()]
+        );
+        return interaction.editReply({
+            content: `✅ <@${user.id}> is exempt from automatic kicks for missed availability. Their responses and missed marks will still be tracked.`,
+            allowedMentions: { parse: [] }
+        });
+    }
+
+    const result = await db.run(
+        `DELETE FROM availability_kick_exemptions WHERE guild_id = ? AND user_id = ?`,
+        [interaction.guildId, user.id]
+    );
+    return interaction.editReply({
+        content: Number(result?.changes || 0)
+            ? `✅ Automatic-kick exemption removed for <@${user.id}>. Their existing marks remain; future unanswered checks count toward the threshold.`
+            : `<@${user.id}> did not have an automatic-kick exemption.`,
+        allowedMentions: { parse: [] }
+    });
+}
+
+async function showKickExemptions(interaction) {
+    const rows = await db.all(
+        `SELECT user_id, reason, created_at FROM availability_kick_exemptions
+         WHERE guild_id = ? ORDER BY created_at DESC`,
+        [interaction.guildId]
+    );
+    if (!rows.length) return interaction.editReply("No players are exempt from automatic missed-availability kicks.");
+    const names = await playerNames(interaction, rows.map(row => row.user_id));
+    const lines = rows.map(row => {
+        const reason = row.reason ? ` · ${safeName(row.reason)}` : "";
+        return `• ${names.get(String(row.user_id)) || "Former club player"}${reason}`;
+    });
+    const embed = new EmbedBuilder()
+        .setColor("#29c9ff")
+        .setTitle("Availability auto-kick exemptions")
+        .setDescription(lines.join("\n").slice(0, 4096))
+        .setFooter(FOOTER);
+    return interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
+}
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName("availability")
@@ -191,7 +257,10 @@ module.exports = {
             .setRequired(true)
             .addChoices(
                 { name: "Review missed availability", value: "missed" },
-                { name: "Clear missed marks", value: "clear" }
+                { name: "Clear missed marks", value: "clear" },
+                { name: "Exempt from automatic kick", value: "exempt" },
+                { name: "Remove kick exemption", value: "restore" },
+                { name: "List kick exemptions", value: "exemptions" }
             ))
         .addUserOption(option => option
             .setName("user")
@@ -199,7 +268,11 @@ module.exports = {
         .addStringOption(option => option
             .setName("session")
             .setDescription("Optional session; clear it alone to remove marks for everyone")
-            .setAutocomplete(true)),
+            .setAutocomplete(true))
+        .addStringOption(option => option
+            .setName("reason")
+            .setDescription("Optional note for the kick exemption")
+            .setMaxLength(200)),
 
     async autocomplete(interaction) {
         const user = interaction.options.getUser("user");
@@ -237,6 +310,18 @@ module.exports = {
         if (action === "missed") {
             return showMissed(interaction, interaction.options.getUser("user"));
         }
+        if (action === "exempt") {
+            return setKickExemption(
+                interaction,
+                interaction.options.getUser("user"),
+                interaction.options.getString("reason"),
+                true
+            );
+        }
+        if (action === "restore") {
+            return setKickExemption(interaction, interaction.options.getUser("user"), null, false);
+        }
+        if (action === "exemptions") return showKickExemptions(interaction);
         return clearMisses(
             interaction,
             interaction.options.getUser("user"),
