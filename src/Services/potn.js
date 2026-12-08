@@ -140,14 +140,16 @@ async function handlePotnManualPositionSelect(interaction) {
     const position = String(interaction.values[0] || "");
     await interaction.deferUpdate();
     try {
-        const proposed = await proposeFriendlyPotnSession(interaction.client, picker.guildId, picker.clubId, picker.matches, {
-            playerId: player.id,
-            position,
-            positionConfirmed: true,
-            proposalId: picker.proposalId,
-            startedAt: picker.startedAt,
-            photoUrl: picker.photoUrl
-        });
+        const proposed = picker.sourceProposal
+            ? await proposePotnFromCandidate(interaction.client, picker, player, position)
+            : await proposeFriendlyPotnSession(interaction.client, picker.guildId, picker.clubId, picker.matches, {
+                playerId: player.id,
+                position,
+                positionConfirmed: true,
+                proposalId: picker.proposalId,
+                startedAt: picker.startedAt,
+                photoUrl: picker.photoUrl
+            });
         potnPickers.delete(token);
         await interaction.message.edit({
             content: proposed
@@ -158,6 +160,79 @@ async function handlePotnManualPositionSelect(interaction) {
     } catch (error) {
         await interaction.message.edit({ content: error.message || "I couldn't send the POTN nomination to VIP-CHAT.", components: [] });
     }
+}
+
+async function proposePotnFromCandidate(client, picker, player, position) {
+    const source = picker.sourceProposal;
+    const stats = {
+        ...picker.sourceStats,
+        goals: n(player.goals),
+        assists: n(player.assists),
+        saves: n(player.saves),
+        rating: n(player.rating),
+        performanceIndex: n(player.performanceIndex),
+        apps: n(player.apps),
+        position,
+        group: positionGroup(position),
+        archetype: player.archetype || "Club Star",
+        lastFriendlyPosition: player.position || position,
+        positionConfirmed: true,
+        attributes: attributesFor(
+            player.performanceIndex,
+            position,
+            player.archetype || "Club Star",
+            `${picker.clubId}:${player.id}:${source.match_id}:${position}:${Date.now()}`
+        ),
+        photoUrl: null
+    };
+    const matchId = `potn-manual-${picker.guildId}-${picker.clubId}-${Date.now()}`;
+    const playerLink = await db.get(
+        "SELECT discord_id, player_name FROM linked_players WHERE guild_id = ? AND player_id = ?",
+        [picker.guildId, String(player.id)]
+    );
+    const [managerChannel, potnChannel] = await Promise.all([
+        client.channels.fetch(MANAGER_CHANNEL_ID).catch(() => null),
+        client.channels.fetch(POTN_CHANNEL_ID).catch(() => null)
+    ]);
+    if (!managerChannel?.isTextBased() || !potnChannel?.isTextBased()) {
+        throw new Error("The bot cannot access the configured VIP-CHAT or POTN channel.");
+    }
+    const playerName = displayCardName(playerLink?.player_name || player.name);
+    const inserted = await db.run(
+        `INSERT OR IGNORE INTO potn_proposals
+         (guild_id, club_id, match_id, player_id, player_name, player_discord_id, stats_json, manager_channel_id, potn_channel_id, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+        [picker.guildId, picker.clubId, matchId, String(player.id), playerName, playerLink?.discord_id || null, JSON.stringify(stats), MANAGER_CHANNEL_ID, POTN_CHANNEL_ID, Date.now()]
+    );
+    if (!inserted.changes) throw new Error("I couldn't create this POTN nomination. Please try again.");
+
+    const proposal = {
+        guild_id: picker.guildId,
+        club_id: picker.clubId,
+        match_id: matchId,
+        player_id: String(player.id),
+        player_name: playerName
+    };
+    try {
+        const image = await cardForProposal(proposal, stats);
+        const mention = playerLink?.discord_id ? `<@${playerLink.discord_id}> · **${playerName}**` : `**${playerName}**`;
+        const message = await managerChannel.send({
+            content: `🌟 Manual POTN nomination for ${mention}`,
+            embeds: [new EmbedBuilder()
+                .setColor(0xff7b23)
+                .setTitle("Player of the Night · Manager approval")
+                .setDescription(potnDescription(playerName, stats))
+                .setImage("attachment://potn-card.png")
+                .setFooter({ text: "Performance Index is calculated from friendly matches in this session" })],
+            files: [new AttachmentBuilder(image, { name: "potn-card.png" })],
+            components: potnComponents(matchId, position, Array.isArray(stats.voteCandidates) && stats.voteCandidates.length > 0 && stats.voteCandidates.length <= 100)
+        });
+        await db.run("UPDATE potn_proposals SET message_id = ? WHERE guild_id = ? AND match_id = ?", [message.id, picker.guildId, matchId]);
+    } catch (error) {
+        await db.run("UPDATE potn_proposals SET status = 'failed', resolved_at = ? WHERE guild_id = ? AND match_id = ?", [Date.now(), picker.guildId, matchId]);
+        throw error;
+    }
+    return { name: playerName, performanceIndex: stats.performanceIndex };
 }
 
 function chooseSessionPlayer(match, clubId, requestedDiscordId) {
@@ -404,6 +479,27 @@ async function proposeFriendlyPotnSession(client, guildId, clubId, matches, opti
             attributes: attributesFor(player.pi, playerPosition, player.lastFriendlyArchetype || "Club Star", `${clubId}:${player.id}:${matchId}:${playerPosition}`)
         };
     });
+    const sessionCandidates = aggregated.players.map(player => {
+        const playerPosition = player.lastFriendlyPosition || positionLabel(player.position, player.group);
+        const link = linkByPlayerId.get(String(player.id));
+        const archetype = player.lastFriendlyArchetype || "Club Star";
+        return {
+            id: String(player.id),
+            name: displayCardName(link?.player_name || player.name),
+            discordId: link?.discord_id || null,
+            apps: player.apps,
+            goals: player.goals,
+            assists: player.assists,
+            saves: player.saves,
+            rating: player.rating,
+            performanceIndex: player.pi,
+            position: playerPosition,
+            group: positionGroup(playerPosition),
+            archetype,
+            clubName,
+            attributes: attributesFor(player.pi, playerPosition, archetype, `${clubId}:${player.id}:${matchId}:${playerPosition}`)
+        };
+    });
     const stats = {
         goals: selected.goals,
         assists: selected.assists,
@@ -419,6 +515,7 @@ async function proposeFriendlyPotnSession(client, guildId, clubId, matches, opti
         positionConfirmed: Boolean(options.positionConfirmed),
         clubName,
         voteCandidates,
+        sessionCandidates,
         attributes: attributesFor(selected.pi, position, rawArchetype, `${clubId}:${selected.id}:${matchId}:${position}`),
         photoUrl: options.photoUrl || null
     };
@@ -487,6 +584,8 @@ async function handlePotnButton(interaction) {
     if (action === "potn_reject") {
         const dismissed = await db.run("UPDATE potn_proposals SET status = 'dismissed', resolved_at = ? WHERE guild_id = ? AND match_id = ? AND status = 'pending'", [Date.now(), interaction.guildId, matchId]);
         if (!dismissed.changes) return interaction.reply({ content: "Another manager has already resolved this proposal.", ephemeral: true });
+        let stats = {};
+        try { stats = JSON.parse(proposal.stats_json || "{}"); } catch {}
         const activeVote = await db.get("SELECT * FROM potn_public_polls WHERE guild_id = ? AND source_match_id = ? AND status IN ('open', 'closing')", [interaction.guildId, matchId]);
         if (activeVote) {
             await db.run("UPDATE potn_public_polls SET status = 'cancelled', closed_at = ? WHERE poll_id = ?", [Date.now(), activeVote.poll_id]);
@@ -494,7 +593,42 @@ async function handlePotnButton(interaction) {
             const voteMessage = voteChannel?.isTextBased() ? await voteChannel.messages.fetch(activeVote.message_id).catch(() => null) : null;
             if (voteMessage) await voteMessage.edit({ content: "POTN public vote · cancelled", components: [] }).catch(() => null);
         }
-        return interaction.update({ content: "Player of the Night recommendation dismissed.", embeds: interaction.message.embeds, components: [] });
+        await interaction.update({ content: "Player of the Night recommendation dismissed.", embeds: interaction.message.embeds, components: [] });
+        const candidates = (Array.isArray(stats.sessionCandidates) ? stats.sessionCandidates : [])
+            .slice(0, 25)
+            .map(player => ({
+                ...player,
+                pi: n(player.performanceIndex),
+                lastFriendlyPosition: player.position,
+                lastFriendlyArchetype: player.archetype
+            }));
+        if (!candidates.length) {
+            return interaction.followUp({
+                content: "To nominate your own POTN, run `/potn` and choose the friendly session. This older recommendation doesn’t contain the player list needed to open its dropdown.",
+                ephemeral: true
+            });
+        }
+        const token = randomBytes(8).toString("hex");
+        const sessionDescription = `${n(stats.friendlyMatchCount)} friendly ${n(stats.friendlyMatchCount) === 1 ? "match" : "matches"} from this session`;
+        potnPickers.set(token, {
+            createdAt: Date.now(),
+            guildId: interaction.guildId,
+            clubId: String(proposal.club_id),
+            players: candidates,
+            sourceProposal: proposal,
+            sourceStats: stats,
+            sessionDescription,
+            userId: interaction.user.id,
+            selectedPlayerId: null
+        });
+        for (const [key, picker] of potnPickers) {
+            if (Date.now() - picker.createdAt > 15 * 60 * 1000) potnPickers.delete(key);
+        }
+        return interaction.followUp({
+            content: `The suggestion is dismissed. Pick your own POTN for ${sessionDescription}, then choose the card position.`,
+            components: [gamertagMenu(token, candidates)],
+            ephemeral: true
+        });
     }
     let stats = {};
     try { stats = JSON.parse(proposal.stats_json || "{}"); } catch {}

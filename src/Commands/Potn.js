@@ -15,7 +15,6 @@ const SESSION_CHOICES = [
 const SESSION_OFFSETS = { latest: 0, previous: 1, third: 2, fourth: 3, fifth: 4 };
 
 module.exports = {
-    hiddenFromDiscord: true,
     data: new SlashCommandBuilder()
         .setName("potn")
         .setDescription("Nominate a Player of the Night for manager approval")

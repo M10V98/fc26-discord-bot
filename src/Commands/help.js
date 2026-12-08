@@ -33,7 +33,7 @@ module.exports = {
             "Staff and website award cards are copied club records. VPG supplies fixtures only; CPG remains on the CPG app.",
             "",
             "**🗓️ Sessions · `/session`**",
-            "Schedule a Session · Availability and Missed Marks · Session Recap · Player of the Night (including manual selection and public vote options).",
+            "Schedule a Session · Availability and Missed Marks · Session Recap · Player of the Night. Manual POTN: choose `/potn` or `/session` → Player of the Night, then select the session, gamertag, and card position. Dismissing an automatic suggestion opens player and position dropdowns for that same session.",
             manager ? "Managers: `/availability action:Clear missed marks` removes false records for a player or selected session. `Exempt from automatic kick`, `Remove kick exemption`, and `List kick exemptions` manage the four unanswered-check kick rule. Only unanswered RSVPs count; missed records from before the rule went live are excluded." : null,
             "",
             "**💬 Club assistant**",
