@@ -15,7 +15,7 @@ const { enrichPlayerStats } = require("../Utils/matchEvents");
 const { saves } = require("../Utils/apiStats");
 const { canUseAdminCommands } = require("../Utils/permissions");
 const { positionGroup, scoreRow } = require("./clubAwards");
-const { isEligibleAwardMatch } = require("../Utils/matchScore");
+const { isEligibleAwardMatch, normalizeFriendlyScore } = require("../Utils/matchScore");
 const { buildFutPlayerCard, attributesFor, displayCardName } = require("./futPlayerCard");
 const { getCrestUrl } = require("./crests");
 const archetypes = require("../Utils/archetypes");
@@ -172,6 +172,7 @@ function chooseSessionPlayer(match, clubId, requestedDiscordId) {
 
 function aggregateFriendlySession(matches, clubId) {
     const friendlyMatches = (matches || [])
+        .map(match => normalizeFriendlyScore(match, clubId))
         .filter(match => isFriendly(match, clubId) && isEligibleAwardMatch(match, 15))
         .slice()
         .sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));

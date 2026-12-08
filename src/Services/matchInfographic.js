@@ -40,6 +40,7 @@ const sharp = require("sharp");
 
 const archetypes = require("../Utils/archetypes");
 const { FOOTER } = require("../Utils/embedStyle");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 
 const {
     buildCrestUrl,
@@ -525,6 +526,8 @@ async function fetchBadgeInput(crestAssetId, left, top, size = BADGE_SIZE) {
 
 async function generateMatchInfographic(match, ourClubId) {
 
+    match = normalizeFriendlyScore(match, ourClubId);
+
     const clubsObj = match.clubs || {};
     const clubIds = Object.keys(clubsObj);
 
@@ -614,6 +617,7 @@ function summarizeContributors(players, stat) {
 async function generateRecentMatchesInfographic(matches, ourClubId, clubName = "Our Club", sourceLabel = "MATCHES") {
     const clubId = String(ourClubId);
     const validMatches = (matches || [])
+        .map(match => normalizeFriendlyScore(match, clubId))
         .filter(match => Object.keys(match?.clubs || {}).length >= 2 && match.clubs?.[clubId])
         .slice(0, 5);
     if (!validMatches.length) return null;

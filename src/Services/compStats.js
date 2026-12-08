@@ -1,5 +1,6 @@
 const eaApi = require("./eaApi");
 const db = require("../Utils/db");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 const {
     saves: saveCount
 } = require("../Utils/apiStats");
@@ -142,7 +143,7 @@ async function getStoredCompetitiveMatches(guildId, clubId, options = {}) {
     return rows
         .map(row => {
             try {
-                return JSON.parse(row.match_json);
+                return normalizeFriendlyScore(JSON.parse(row.match_json), clubId);
             } catch {
                 return null;
             }

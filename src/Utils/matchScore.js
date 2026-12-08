@@ -29,9 +29,14 @@ function isEligibleAwardMatch(match, minimumMinutes = 15) {
     return duration === null || duration >= minimumMinutes * 60;
 }
 
-// Friendlies can report the EA 3–0 leave score after extra time even when
-// both teams have goal events recorded. Only replace that score when both
-// player ledgers provide evidence; otherwise keep EA's result untouched.
+function clubWasAwardedByDnf(club) {
+    const value = club?.winnerByDnf ?? club?.winnerbydnf ?? club?.dnf;
+    return value === true || value === 1 || String(value || "").trim() === "1";
+}
+
+// EA can award a 3–0 DNF result when a friendly is abandoned after a draw in
+// extra time. Correct only an explicitly DNF-marked 3–0, using recorded goal
+// events as the best available estimate. A normal 3–0 result stays untouched.
 function normalizeFriendlyScore(match, clubId) {
     if (!match || !isFriendly(match, clubId)) return match;
     const clubIds = Object.keys(match.clubs || {});
@@ -42,24 +47,36 @@ function normalizeFriendlyScore(match, clubId) {
     const ownGoals = Number(match.clubs[ownId].goals || 0);
     const opponentGoals = Number(match.clubs[opponentId].goals || 0);
     if (!((ownGoals === 3 && opponentGoals === 0) || (ownGoals === 0 && opponentGoals === 3))) return match;
+    if (!clubWasAwardedByDnf(match.clubs[ownId]) && !clubWasAwardedByDnf(match.clubs[opponentId])) return match;
 
     const recordedOwnGoals = playerGoals(match.players?.[ownId]);
     const recordedOpponentGoals = playerGoals(match.players?.[opponentId]);
-    if (!recordedOwnGoals || !recordedOpponentGoals) return match;
 
     const clubs = {
         ...match.clubs,
-        [ownId]: { ...match.clubs[ownId], goals: recordedOwnGoals },
-        [opponentId]: { ...match.clubs[opponentId], goals: recordedOpponentGoals }
+        [ownId]: {
+            ...match.clubs[ownId],
+            goals: recordedOwnGoals,
+            goalsAgainst: recordedOpponentGoals,
+            score: recordedOwnGoals
+        },
+        [opponentId]: {
+            ...match.clubs[opponentId],
+            goals: recordedOpponentGoals,
+            goalsAgainst: recordedOwnGoals,
+            score: recordedOpponentGoals
+        }
     };
     return {
         ...match,
         clubs,
         scoreCorrection: {
-            reason: "friendly_extra_time_abandonment",
+            reason: "friendly_dnf_score_reconstruction",
             original: { [ownId]: ownGoals, [opponentId]: opponentGoals },
             reconstructed: { [ownId]: recordedOwnGoals, [opponentId]: recordedOpponentGoals },
-            confidence: "recorded_player_goal_events"
+            confidence: recordedOwnGoals || recordedOpponentGoals
+                ? "recorded_player_goal_events"
+                : "zero_goal_events_restored_as_draw"
         }
     };
 }

@@ -1,4 +1,5 @@
 const db = require("../Utils/db");
+const { normalizeFriendlyScore } = require("../Utils/matchScore");
 
 function number(value) {
     return Number(value || 0);
@@ -30,6 +31,7 @@ function emptyClubStats() {
 }
 
 function addFriendlyMatch(totals, match, clubId) {
+    match = normalizeFriendlyScore(match, clubId);
     const club = match?.clubs?.[String(clubId)];
 
     if (!club || !isFriendly(match, club)) {
