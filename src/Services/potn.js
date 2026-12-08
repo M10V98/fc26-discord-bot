@@ -106,6 +106,16 @@ async function startPotnPlayerSelection(interaction, matches, options = {}) {
     for (const [key, picker] of potnPickers) {
         if (Date.now() - picker.createdAt > 15 * 60 * 1000) potnPickers.delete(key);
     }
+    const selected = options.selectedPlayerId
+        ? aggregated.players.find(player => player.id === String(options.selectedPlayerId))
+        : null;
+    if (selected) {
+        potnPickers.get(token).selectedPlayerId = selected.id;
+        return interaction.editReply({
+            content: `Selected **${selected.name}** from ${options.sessionDescription || "this friendly session"}. Choose the card position.`,
+            components: [positionMenu(`potn_pick_position:${token}`, selected)]
+        });
+    }
     return interaction.editReply({
         content: `Choose the gamertag for the Player of the Night nomination. Showing up to 25 players ranked by Performance Index. (${options.sessionDescription || "Friendly session"})`,
         components: [gamertagMenu(token, aggregated.players)]
