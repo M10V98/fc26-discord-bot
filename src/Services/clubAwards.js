@@ -102,7 +102,9 @@ function scoreRow(row) {
         ? 0
         : Math.max(-2.5, Math.min(2.5, (1.25 - ratingStdDev) * 2)) * consistencyConfidence;
     const goalWeight = isKeeper ? 0.35 : isCentreBack ? 0.85 : isFullback ? 1.05 : isHoldingMid ? 1.2 : isCentralMid ? 1.4 : isAttackingMid ? 1.6 : isWide ? 1.75 : isForward ? 1.9 : 1.35;
-    const assistWeight = isKeeper ? 0.65 : isCentreBack ? 1.1 : isFullback ? 1.3 : isHoldingMid ? 1.5 : isCentralMid ? 1.65 : isAttackingMid ? 1.8 : isWide ? 1.75 : isForward ? 1.6 : 1.45;
+    // A small assist-only uplift (roughly 7–9%) rewards direct creation while
+    // keeping in-game rating, goals, and defensive work as the main PI drivers.
+    const assistWeight = isKeeper ? 0.7 : isCentreBack ? 1.2 : isFullback ? 1.4 : isHoldingMid ? 1.6 : isCentralMid ? 1.8 : isAttackingMid ? 1.95 : isWide ? 1.9 : isForward ? 1.75 : 1.55;
     const contribution = avgG * goalWeight + avgA * assistWeight;
     const passWeight = isKeeper ? 0.9 : isCentreBack ? 2.2 : isFullback ? 2.25 : isHoldingMid ? 2.6 : isCentralMid ? 2.5 : isAttackingMid ? 2.7 : isWide ? 2.2 : isForward ? 1.5 : 2;
     const tackleWeight = isKeeper ? 0.2 : isCentreBack ? 1.8 : isFullback ? 1.6 : isHoldingMid ? 1.6 : isCentralMid ? 1.25 : isAttackingMid ? 0.75 : isWide ? 0.55 : isForward ? 0.3 : 1;
