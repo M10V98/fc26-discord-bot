@@ -23,6 +23,10 @@ function n(value) {
     return Number(value || 0);
 }
 
+const MIN_GAMES_PLAYED = 5;
+const MIN_PASSES_MADE = 50;
+const MIN_TACKLES_MADE = 10;
+
 function enrichMember(member) {
     return {
         ...member,
@@ -43,7 +47,10 @@ function formatValue(player, key) {
 function ranked(players, linkedMaps, key, options = {}) {
     const sorted =
         players
+            .filter(player => n(player.gamesPlayed) >= MIN_GAMES_PLAYED)
             .filter(player => options.allowZero || n(player[key]) > 0)
+            .filter(player => key !== "passSuccessRate" || n(player.passesMade) >= MIN_PASSES_MADE)
+            .filter(player => key !== "tackleSuccessRate" || n(player.tacklesMade) >= MIN_TACKLES_MADE)
             .slice()
             .sort((a, b) => {
                 const diff =
@@ -59,8 +66,38 @@ function ranked(players, linkedMaps, key, options = {}) {
     if (!sorted.length) return "No data";
 
     return sorted
-        .map(player => `${displayName(player.name, linkedMaps)} (${formatValue(player, key)})`)
+        .map(player => `${displayName(player.name, linkedMaps, player.playerId || player.player_id)} (${formatValue(player, key)})`)
         .join("\n");
+}
+
+function linkedRowFor(player, linkedMaps) {
+    return (player.playerId || player.player_id)
+        ? linkedMaps.byId.get(String(player.playerId || player.player_id)) || linkedMaps.byName.get(String(player.name || "").toLowerCase())
+        : linkedMaps.byName.get(String(player.name || "").toLowerCase());
+}
+
+async function excludeFormerMembers(guild, players, linkedMaps) {
+    const discordIds = [...new Set(players
+        .map(player => linkedRowFor(player, linkedMaps)?.discord_id)
+        .filter(Boolean)
+        .map(String))];
+    const departed = new Set();
+    await Promise.all(discordIds.map(async discordId => {
+        if (guild.members.cache.has(discordId)) return;
+        try {
+            await guild.members.fetch(discordId);
+        } catch (error) {
+            if (Number(error?.code) === 10007 || Number(error?.status) === 404) {
+                departed.add(discordId);
+            } else {
+                console.warn(`Could not verify linked Discord member ${discordId}:`, error.message);
+            }
+        }
+    }));
+    return players.filter(player => {
+        const discordId = linkedRowFor(player, linkedMaps)?.discord_id;
+        return !discordId || !departed.has(String(discordId));
+    });
 }
 
 module.exports = {
@@ -103,18 +140,20 @@ module.exports = {
                 info?.[String(club.club_id)]?.name || "Club";
             const linkedMaps =
                 buildLinkedMaps(linkedRows);
+            const eligiblePlayers = await excludeFormerMembers(interaction.guild, players, linkedMaps);
             const description = [
                 infoBlock([
                     "Uses EA member stats for this linked club.",
-                    "Best passers and best tacklers are sorted by success percentage."
+                    `Players need at least ${MIN_GAMES_PLAYED} games to qualify. Passers also need ${MIN_PASSES_MADE} completed passes; tacklers need ${MIN_TACKLES_MADE} tackles. Linked players who have left this Discord are excluded.`,
+                    "Best passers and best tacklers are ranked by success percentage."
                 ]),
                 "",
-               `⭐ **Highest AMR**\n${ranked(players, linkedMaps, "ratingAve")}`,
-`⚽ **Top Goalscorers**\n${ranked(players, linkedMaps, "goals")}`,
-`🎯 **Top Assisters**\n${ranked(players, linkedMaps, "assists")}`,
-`🅿️ **Best Passers**\n${ranked(players, linkedMaps, "passSuccessRate")}`,
-`🛡️ **Best Tacklers**\n${ranked(players, linkedMaps, "tackleSuccessRate")}`,
-`🟥 **Most Red Cards**\n${ranked(players, linkedMaps, "redCards")}`
+                `⭐ **Highest AMR**\n${ranked(eligiblePlayers, linkedMaps, "ratingAve")}`,
+                `⚽ **Top Goalscorers**\n${ranked(eligiblePlayers, linkedMaps, "goals")}`,
+                `🎯 **Top Assisters**\n${ranked(eligiblePlayers, linkedMaps, "assists")}`,
+                `🅿️ **Best Passers**\n${ranked(eligiblePlayers, linkedMaps, "passSuccessRate")}`,
+                `🛡️ **Best Tacklers**\n${ranked(eligiblePlayers, linkedMaps, "tackleSuccessRate")}`,
+                `🟥 **Most Red Cards**\n${ranked(eligiblePlayers, linkedMaps, "redCards")}`
             ].join("\n\n");
 
             const embed =
