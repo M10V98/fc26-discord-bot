@@ -23,7 +23,7 @@ function n(value) {
     return Number(value || 0);
 }
 
-const MIN_GAMES_PLAYED = 5;
+const MIN_GAMES_PLAYED = 10;
 const MIN_PASSES_MADE = 50;
 const MIN_TACKLES_MADE = 10;
 
