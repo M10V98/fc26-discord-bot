@@ -24,6 +24,8 @@ function n(value) {
     return Number(value || 0);
 }
 
+const MIN_COMPETITIVE_APPEARANCES = 15;
+
 function valueFor(player, key) {
     if (key === "avgRating") return `${number(player.avgRating, 1)} average match rating`;
     if (key === "goals") return `${number(player.goals)} goals, ${number(player.shotPercent)}% conversion rate`;
@@ -91,11 +93,15 @@ module.exports = {
                     getCrestUrl(club.club_id),
                     getLinkedRows(db, interaction.guild.id)
                 ]);
-            const players =
-                aggregateCompetitivePlayers(matches, club.club_id);
+            const allPlayers = aggregateCompetitivePlayers(matches, club.club_id);
+            const players = interaction.commandName === "casual"
+                ? allPlayers
+                : allPlayers.filter(player => n(player.appearances) >= MIN_COMPETITIVE_APPEARANCES);
 
             if (!players.length) {
-                return interaction.editReply(`No ${dataLabel(interaction)} match data found yet.`);
+                return interaction.editReply(interaction.commandName === "casual"
+                    ? `No ${dataLabel(interaction)} match data found yet.`
+                    : `No ${dataLabel(interaction)} player data has players with at least ${MIN_COMPETITIVE_APPEARANCES} friendly appearances yet.`);
             }
 
             const clubId = String(club.club_id);
@@ -107,7 +113,7 @@ module.exports = {
                 infoBlock([
                     interaction.commandName === "casual"
                         ? "Casual stats use League and Playoff matches only; friendlies are excluded."
-                        : "Competitive stats use Friendly matches only; league and playoff matches are excluded.",
+                        : `Competitive stats use Friendly matches only; league and playoff matches are excluded. Players need at least ${MIN_COMPETITIVE_APPEARANCES} friendly appearances to qualify.`,
                     "Match data is refreshed from EA before calculating these totals."
                 ]),
                 "",
