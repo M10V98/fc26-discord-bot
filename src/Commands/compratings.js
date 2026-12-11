@@ -20,6 +20,7 @@ const {
     splitDescription
 } = require("../Utils/embedStyle");
 const eaApi = require("../Services/eaApi");
+const MIN_COMPETITIVE_RATING_APPEARANCES = 10;
 
 module.exports = {
     hidden: true,
@@ -56,11 +57,12 @@ module.exports = {
 
             const players =
                 aggregateCompetitivePlayers(matches, club.club_id)
+                    .filter(player => Number(player.appearances || 0) >= MIN_COMPETITIVE_RATING_APPEARANCES)
                     .sort((a, b) => b.avgRating - a.avgRating)
                     .slice(0, 50);
 
             if (!players.length) {
-                return interaction.editReply(`No ${dataLabel(interaction)} match data found yet.`);
+                return interaction.editReply(`No ${dataLabel(interaction)} rating data has players with at least ${MIN_COMPETITIVE_RATING_APPEARANCES} appearances yet.`);
             }
 
             const linkedMaps = buildLinkedMaps(linkedRows);

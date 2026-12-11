@@ -21,6 +21,7 @@ const {
 } = require("../Utils/embedStyle");
 
 const PAGE_SIZE = 15;
+const MIN_RATING_MATCHES = 10;
 
 function pageButtons(page, totalPages) {
     if (totalPages <= 1) return [];
@@ -66,7 +67,7 @@ async function buildRatingsPage(interaction, page = 0) {
                     Number(player.total_rating || 0) /
                     Math.max(Number(player.matches || 0), 1)
             }))
-            .filter(player => Number(player.matches || 0) > 0)
+            .filter(player => Number(player.matches || 0) >= MIN_RATING_MATCHES)
             .sort((a, b) => b.avg - a.avg);
 
     if (!sorted.length) {
@@ -111,7 +112,7 @@ async function buildRatingsPage(interaction, page = 0) {
             .setDescription(lines.join("\n"))
             .setFooter({
                 ...FOOTER,
-                text: `${FOOTER.text} - Page ${safePage + 1}/${totalPages}`
+                text: `${FOOTER.text} - 10+ matches · Page ${safePage + 1}/${totalPages}`
             });
 
     if (crestUrl) embed.setThumbnail(crestUrl);
