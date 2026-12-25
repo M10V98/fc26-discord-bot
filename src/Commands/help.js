@@ -34,7 +34,7 @@ module.exports = {
             "",
             "**🗓️ Sessions · `/session`**",
             "Schedule a Session · Availability and Missed Marks · Session Recap · Player of the Night. Manual POTN: `/potn` lets you choose a saved session and search/select a gamertag from its players; leave Player blank to get the player dropdown after submitting. Then choose the card position. Dismissing an automatic suggestion opens the same player and position dropdowns for that session.",
-            manager ? "Managers: `/availability action:Clear missed marks` removes false records for a player or selected session. `Exempt from automatic kick`, `Remove kick exemption`, and `List kick exemptions` manage the four unanswered-check kick rule. Only unanswered RSVPs count; missed records from before the rule went live are excluded." : null,
+            manager ? "Managers: `/availability action:Review missed availability` checks a player's history; `Clear missed marks` removes false records for a player or selected session. Unanswered RSVPs are tracked and three-miss warnings still apply. Automatic kicks are disabled." : null,
             "",
             "**💬 Club assistant**",
             "`/ask` → ask about FC Valenza players, matches, stats, fixtures, awards, staff and history. Follow-up questions work within the same hour.",
